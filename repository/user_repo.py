@@ -43,7 +43,7 @@ class UserRepository:
     async def get_all_bosses(self) -> List[User]:
         """Получить всех боссов"""
         result = await self.session.execute(
-            select(User).where(User.is_boss == True, User.is_active == True)
+            select(User).where(User.is_boss == True)
         )
         return result.scalars().all()
 

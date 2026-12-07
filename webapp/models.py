@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from typing import Optional
 
 class UpdateAccountRequest(BaseModel):
@@ -41,3 +41,17 @@ class DailyRewardRequest(BaseModel):
 
 class PartialPayoutRequest(BaseModel):
     amount: int = Field(..., gt=0, description="Сумма частичной выплаты")
+
+
+class PayoutRequest(BaseModel):
+    boss_id: int = Field(..., description="Telegram ID выбранного босса")
+    full: bool = Field(..., description="Запросить списание всех бонусов")
+    amount: Optional[int] = Field(
+        None, gt=0, description="Сумма для частичного списания"
+    )
+
+    @model_validator(mode="after")
+    def check_amount(self):
+        if not self.full and self.amount is None:
+            raise ValueError("Укажите сумму выплаты")
+        return self

@@ -222,11 +222,52 @@ footer {
 
 .change-balance-input,
 .change-account-title-input,
-#currencyType {
+#currencyType,
+.payout-select {
     padding: 5px;
     border-radius: 10px;
     border: none;
     margin: 10px 0px;
+}
+
+.payout-request-button {
+    width: 100%;
+    margin-top: 16px;
+}
+
+.payout-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 10px 0;
+}
+
+.payout-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}
+
+/* Сумма частичной выплаты: label сверху, input под ним, выравнивание слева */
+#partialAmountBlock {
+    display: flex;
+    flex-direction: column;
+}
+
+#partialAmountBlock label {
+    display: block;
+    text-align: left;
+}
+
+#partialAmountBlock input {
+    display: block;
+    width: 100%;
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
 }
 
 .confirm-cancel-buttons {
