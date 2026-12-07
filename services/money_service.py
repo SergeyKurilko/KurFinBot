@@ -14,6 +14,10 @@ class MoneyService:
         """Получить Money получателя"""
         return await self.repo.get_by_telegram_id(telegram_id)
 
+    async def get_all_money_info(self) -> list[Money]:
+        """Получить все записи Money"""
+        return await self.repo.get_all()
+
     async def add_score_by_money_id(
         self, money_id: int, scores: int
     ) -> Optional[Money]:

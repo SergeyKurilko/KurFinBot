@@ -1,6 +1,7 @@
 // webapp/static/app.js
 
 import { Accounts } from "./modules/cash_accounts/get_accounts.js";
+import { Employees } from "./modules/employees/get_employees.js";
 import { Profile } from "./modules/money/get_my_profile.js";
 
 // Получаем объект Telegram WebApp
@@ -42,13 +43,15 @@ function renderMainMenu() {
 
     if (window.currentUser?.is_boss) {
         MainMenuButtons.innerHTML = `
+            <button id="employeesList" class="main-button">Получатели</button>
             <button id="cashAccountsList" class="main-button">Все счета</button>
             <button id="TotalBalance" class="main-button">Общий баланс</button>
         `;
-        const cashAccountsListButton = document.getElementById("cashAccountsList");
-        const TotalBalanceButton = document.getElementById("TotalBalance");
-        cashAccountsListButton.onclick = Accounts.getAllCashAccounts;
-        TotalBalanceButton.onclick = Accounts.getTotalBalance;
+        document.getElementById("employeesList").onclick =
+            Employees.getAllEmployees.bind(Employees);
+        document.getElementById("cashAccountsList").onclick =
+            Accounts.getAllCashAccounts;
+        document.getElementById("TotalBalance").onclick = Accounts.getTotalBalance;
     } else {
         MainMenuButtons.innerHTML = `
             <button id="myProfile" class="main-button">⭐️ Мои бонусы</button>
@@ -150,6 +153,7 @@ function goToHomePage() {
 
 window.goToHomePage = goToHomePage;
 window.Accounts = Accounts;
+window.Employees = Employees;
 window.authenticate = authenticate;
 
 // Делаем testApi глобальной для onclick

@@ -27,3 +27,17 @@ class UpdateAccountRequest(BaseModel):
         if v is not None and v not in ["USD", "RUB"]:
             raise ValueError("Должно быть USD или RUB")
         return v
+
+
+class ScoreChangeRequest(BaseModel):
+    scores: int = Field(..., gt=0, description="Количество очков")
+
+
+class DailyRewardRequest(BaseModel):
+    daily_reward: int = Field(
+        ..., gt=0, le=1000, description="Размер ежедневного бонуса"
+    )
+
+
+class PartialPayoutRequest(BaseModel):
+    amount: int = Field(..., gt=0, description="Сумма частичной выплаты")

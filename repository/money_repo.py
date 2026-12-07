@@ -17,6 +17,11 @@ class MoneyRepository:
         )
         return result.scalar_one_or_none()
 
+    async def get_all(self) -> list[Money]:
+        """Получить все записи Money"""
+        result = await self.session.execute(select(Money))
+        return result.scalars().all()
+
     async def add_score_by_money_id(self, money_id: int, scores) -> Optional[Money]:
         stmt = (
             update(Money)
