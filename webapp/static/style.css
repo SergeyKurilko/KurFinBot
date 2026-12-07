@@ -258,6 +258,33 @@ footer {
     gap: 5px;
 }
 
+.profile-card {
+    text-align: left;
+}
+
+.profile-title {
+    margin-bottom: 12px;
+}
+
+.profile-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.profile-label {
+    color: var(--tg-theme-hint-color, #666666);
+}
+
+.profile-value {
+    font-weight: 500;
+}
+
+.profile-divider {
+    margin: 12px 0;
+}
+
 
 /* Адаптация под тему Telegram */
 @media (prefers-color-scheme: dark) {

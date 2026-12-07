@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pathlib import Path
 
 from database.database import init_db, dispose_engine
-from webapp.api import auth, test, cash
+from webapp.api import auth, test, cash, money
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +48,7 @@ if static_dir.exists():
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(test.router, prefix="/api/test", tags=["test"])
 app.include_router(cash.router, prefix="/api/cash", tags=["cash"])
+app.include_router(money.router, prefix="/api/money", tags=["money"])
 
 # Корневой путь - отдаем index.html
 @app.get("/")

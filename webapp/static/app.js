@@ -1,6 +1,7 @@
 // webapp/static/app.js
 
 import { Accounts } from "./modules/cash_accounts/get_accounts.js";
+import { Profile } from "./modules/money/get_my_profile.js";
 
 // Получаем объект Telegram WebApp
 const tg = window.Telegram.WebApp;
@@ -35,6 +36,28 @@ if (!initData) {
     authenticate();
 }
 
+// Отрисовка главного меню в зависимости от роли
+function renderMainMenu() {
+    const MainMenuButtons = document.getElementById("main-menu-buttons");
+
+    if (window.currentUser?.is_boss) {
+        MainMenuButtons.innerHTML = `
+            <button id="cashAccountsList" class="main-button">Все счета</button>
+            <button id="TotalBalance" class="main-button">Общий баланс</button>
+        `;
+        const cashAccountsListButton = document.getElementById("cashAccountsList");
+        const TotalBalanceButton = document.getElementById("TotalBalance");
+        cashAccountsListButton.onclick = Accounts.getAllCashAccounts;
+        TotalBalanceButton.onclick = Accounts.getTotalBalance;
+    } else {
+        MainMenuButtons.innerHTML = `
+            <button id="myProfile" class="main-button">⭐️ Мои бонусы</button>
+        `;
+        document.getElementById("myProfile").onclick =
+            Profile.getMyProfile.bind(Profile);
+    }
+}
+
 // Функция авторизации
 async function authenticate() {
     try {
@@ -60,22 +83,7 @@ async function authenticate() {
         // Сохраняем пользователя
         window.currentUser = data.user;
 
-        const MainMenuButtons = document.getElementById("main-menu-buttons");
-        if (data.user.is_boss) {
-            MainMenuButtons.innerHTML = `
-            <button id="cashAccountsList" class="main-button">Все счета</button>
-            <button id="TotalBalance" class="main-button">Общий баланс</button>
-            `
-            const cashAccountsListButton = document.getElementById("cashAccountsList")
-            const TotalBalanceButton = document.getElementById("TotalBalance")
-            cashAccountsListButton.onclick = Accounts.getAllCashAccounts
-            TotalBalanceButton.onclick = Accounts.getTotalBalance
-        } else {
-            MainMenuButtons.innerHTML = `
-                Нет доступа к счетам
-            `
-        }
-
+        renderMainMenu();
 
     } catch (error) {
         console.error('❌ Ошибка авторизации:', error);
@@ -137,21 +145,7 @@ function goToHomePage() {
     resultDiv.innerHTML = '';
     resultDiv.style.display = 'none';
 
-    const MainMenuButtons = document.getElementById("main-menu-buttons");
-    if (window.currentUser.is_boss) {
-        MainMenuButtons.innerHTML = `
-            <button id="cashAccountsList" class="main-button">Все счета</button>
-            <button id="TotalBalance" class="main-button">Общий баланс</button>
-        `
-        const cashAccountsListButton = document.getElementById("cashAccountsList")
-        const TotalBalanceButton = document.getElementById("TotalBalance")
-        cashAccountsListButton.onclick = Accounts.getAllCashAccounts
-        TotalBalanceButton.onclick = Accounts.getTotalBalance
-    } else {
-        MainMenuButtons.innerHTML = `
-            Нет доступа к счетам
-        `
-    }
+    renderMainMenu();
 }
 
 window.goToHomePage = goToHomePage;

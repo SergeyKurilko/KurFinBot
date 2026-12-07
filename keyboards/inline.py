@@ -16,7 +16,7 @@ boss_main_keyboard = InlineKeyboardMarkup(
         ],
         [
             InlineKeyboardButton(
-                text="🚀 Открыть панель",
+                text="🚀 Запустить",
                 web_app=WebAppInfo(url=config.webapp_url),  # URL из конфига
             )
         ],
@@ -29,6 +29,10 @@ def get_employees_main_keyboard(employee_id):
     builder = InlineKeyboardBuilder()
     builder.button(
         text="👤 Мой профиль", callback_data=f"my_employee_profile_{employee_id}"
+    )
+    builder.button(
+        text="🚀 Запустить",
+        web_app=WebAppInfo(url=config.webapp_url),
     )
     builder.adjust(1)
     return builder.as_markup()
