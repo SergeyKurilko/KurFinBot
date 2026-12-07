@@ -137,7 +137,8 @@ export const Accounts = {
         const contentHeader = document.getElementById('content-header');
         const cashAccountsListButton = document.getElementById('cashAccountsList');
         const TotalBalanceButton = document.getElementById("TotalBalance")
-        TotalBalanceButton.remove()
+        // Кнопка могла быть уже удалена при предыдущем открытии списка
+        if (TotalBalanceButton) TotalBalanceButton.remove()
         resultDiv.style.display = 'block';
         resultDiv.textContent = '⏳ Загрузка...';
 
@@ -191,7 +192,8 @@ export const Accounts = {
         const resultDiv = document.getElementById('result');
         const contentHeader = document.getElementById('content-header');
         const cashAccountsListButton = document.getElementById('cashAccountsList');
-        cashAccountsListButton.remove()
+        // Кнопка могла быть уже удалена при предыдущем открытии отчета
+        if (cashAccountsListButton) cashAccountsListButton.remove()
         const TotalBalanceButton = document.getElementById("TotalBalance")
         resultDiv.style.display = 'block';
         resultDiv.textContent = '⏳ Загрузка...';
