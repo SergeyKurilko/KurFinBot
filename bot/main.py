@@ -50,7 +50,7 @@ async def on_startup(bot: Bot, dispatcher: Dispatcher):
     logger.info("База данных инициализирована")
 
     # Запуск планировщика
-    await start_scheduler()
+    await start_scheduler(bot)
 
     # Здесь можно добавить другие действия при запуске:
     # - Очистка временных данных

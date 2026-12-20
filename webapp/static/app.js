@@ -3,6 +3,7 @@
 import { Accounts } from "./modules/cash_accounts/get_accounts.js";
 import { Employees } from "./modules/employees/get_employees.js";
 import { Profile } from "./modules/money/get_my_profile.js";
+import { Supervision } from "./modules/supervision/supervision.js";
 
 // Получаем объект Telegram WebApp
 const tg = window.Telegram.WebApp;
@@ -46,18 +47,24 @@ function renderMainMenu() {
             <button id="employeesList" class="main-button">Получатели</button>
             <button id="cashAccountsList" class="main-button">Все счета</button>
             <button id="TotalBalance" class="main-button">Общий баланс</button>
+            <button id="supervisionButton" class="main-button">🆘 Нужен присмотр</button>
         `;
         document.getElementById("employeesList").onclick =
             Employees.getAllEmployees.bind(Employees);
         document.getElementById("cashAccountsList").onclick =
             Accounts.getAllCashAccounts;
         document.getElementById("TotalBalance").onclick = Accounts.getTotalBalance;
+        document.getElementById("supervisionButton").onclick =
+            Supervision.open.bind(Supervision);
     } else {
         MainMenuButtons.innerHTML = `
             <button id="myProfile" class="main-button">⭐️ Мои бонусы</button>
+            <button id="supervisionButton" class="main-button">🆘 Нужен присмотр</button>
         `;
         document.getElementById("myProfile").onclick =
             Profile.getMyProfile.bind(Profile);
+        document.getElementById("supervisionButton").onclick =
+            Supervision.open.bind(Supervision);
     }
 }
 
@@ -154,6 +161,7 @@ function goToHomePage() {
 window.goToHomePage = goToHomePage;
 window.Accounts = Accounts;
 window.Employees = Employees;
+window.Supervision = Supervision;
 window.authenticate = authenticate;
 
 // Делаем testApi глобальной для onclick

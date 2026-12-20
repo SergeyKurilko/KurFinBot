@@ -55,3 +55,33 @@ class PayoutRequest(BaseModel):
         if not self.full and self.amount is None:
             raise ValueError("Укажите сумму выплаты")
         return self
+
+
+class StartSupervisionRequest(BaseModel):
+    supervisor_id: int = Field(..., description="Telegram ID присматривающего")
+    reason: str = Field(..., description="Причина присмотра")
+    interval_minutes: int = Field(
+        ..., ge=1, le=1440, description="Интервал проверок в минутах"
+    )
+    latitude: Optional[float] = Field(
+        None, ge=-90, le=90, description="Широта"
+    )
+    longitude: Optional[float] = Field(
+        None, ge=-180, le=180, description="Долгота"
+    )
+
+    @field_validator("reason")
+    @classmethod
+    def check_reason(cls, v):
+        v = (v or "").strip()
+        if not v:
+            raise ValueError("Укажите причину присмотра")
+        if len(v) > 500:
+            raise ValueError("Причина не должна превышать 500 символов")
+        return v
+
+    @model_validator(mode="after")
+    def check_location(self):
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError("Укажите широту и долготу вместе")
+        return self

@@ -2,7 +2,7 @@ import hashlib
 import hmac
 import json
 from urllib.parse import parse_qs
-from datetime import datetime
+import time
 
 from fastapi import APIRouter, HTTPException, Header, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,7 +33,7 @@ def verify_telegram_init_data(init_data: str) -> dict:
     auth_date = int(params["auth_date"][0])
 
     # Проверяем, что данные не устарели (максимум 24 часа)
-    if datetime.now().timestamp() - auth_date > 86400:
+    if time.time() - auth_date > 86400:
         raise ValueError("Data is too old")
 
     # Удаляем hash из параметров для проверки

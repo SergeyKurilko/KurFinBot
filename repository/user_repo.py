@@ -54,6 +54,13 @@ class UserRepository:
         )
         return result.scalars().all()
 
+    async def get_all_except(self, user_id: int) -> List[User]:
+        """Получить всех пользователей, кроме указанного"""
+        result = await self.session.execute(
+            select(User).where(User.id != user_id).order_by(User.username)
+        )
+        return result.scalars().all()
+
     async def set_boss_status(self, user_id: int, is_boss: bool) -> bool:
         """Установить статус босса"""
         result = await self.session.execute(

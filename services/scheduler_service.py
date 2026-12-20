@@ -5,6 +5,7 @@ from sqlalchemy.orm import selectinload
 
 from database.models import Money
 from database.database import async_session_factory
+from utils.time_utils import now_msk
 import logging
 
 logger = logging.getLogger(__name__)
@@ -26,7 +27,7 @@ class RewardService:
         """
         try:
             # Находим всех пользователей, у которых last_reward < вчерашний день
-            yesterday = datetime.now() - timedelta(days=1)
+            yesterday = now_msk() - timedelta(days=1)
 
             # Получаем всех пользователей с истекшей наградой
             stmt = (
@@ -58,7 +59,7 @@ class RewardService:
                     # Обновляем значения
                     money.scores += scores_to_add
                     money.balance += balance_to_add
-                    money.last_reward = datetime.now()
+                    money.last_reward = now_msk()
 
                     processed_users.append(
                         {
@@ -110,7 +111,7 @@ class RewardService:
         if not last_reward:
             return 1  # Если никогда не получал награду
 
-        now = datetime.now()
+        now = now_msk()
         days_diff = (now - last_reward).days
 
         # Если прошло больше дня, начисляем за все пропущенные дни

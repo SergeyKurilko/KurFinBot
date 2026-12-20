@@ -1,14 +1,12 @@
-import datetime
-import zoneinfo
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import AsyncGenerator
-from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from sqlalchemy import select
-from database.models import User, Money, Base
+from database.models import User, Money, Base, Supervision, SupervisionCheck
+from utils.time_utils import now_msk
 
 PROJECT_ROOT = Path(__file__).parent.parent.absolute()
 DB_PATH = PROJECT_ROOT / "kurfinbot.db"
@@ -90,7 +88,7 @@ async def init_db():
                         balance=0,
                         scores=0,
                         daily_reward=175,
-                        last_reward=datetime.datetime.now(ZoneInfo("Europe/Moscow")),
+                        last_reward=now_msk(),
                         user_id=user_id,
                     )
                     session.add(money)
