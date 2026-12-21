@@ -149,7 +149,7 @@ class NannyService:
         agent_version: str | None = None,
         now: datetime | None = None,
     ) -> tuple[NannyDevice, str]:
-        """Привязывает ПК сына по коду. Возвращает устройство и токен (один раз)."""
+        """Привязывает ПК учащегося по коду. Возвращает устройство и токен (один раз)."""
         now = now or now_msk()
         normalized = (code or "").strip().upper()
         if not normalized:

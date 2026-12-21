@@ -64,7 +64,7 @@ def setup_scheduler(bot: Bot):
         coalesce=True,
     )
 
-    # Дневной дайджест StrictNanny (учёба сына)
+    # Дневной дайджест StrictNanny (учёба учащегося)
     scheduler.add_job(
         NannyDigestScheduler.run_daily_digest,
         trigger=CronTrigger(hour=21, minute=0, timezone=MOSCOW_TZ),

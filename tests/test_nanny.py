@@ -507,9 +507,9 @@ class NannyFormattingTests(unittest.TestCase):
             duration_s = 3725
             ts_msk = datetime(2026, 12, 21, 18, 42, 10)
 
-        caption = format_event_caption("ПК <сына>", Event())
+        caption = format_event_caption("ПК <учащегося>", Event())
         self.assertIn("&lt;b&gt;", caption)
-        self.assertIn("ПК &lt;сына&gt;", caption)
+        self.assertIn("ПК &lt;учащегося&gt;", caption)
         self.assertIn("A &amp; B", caption)
         self.assertIn("1 ч 02 мин", caption)
         self.assertLessEqual(len(caption), 1024)

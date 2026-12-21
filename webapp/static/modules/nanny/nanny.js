@@ -204,7 +204,7 @@ function renderEntry() {
                 <div class="nanny-title">StrictNanny</div>
                 <div class="nanny-text">
                     Пока ни один ПК не привязан. Нажмите «➕ Привязать ПК» — бот выдаст
-                    одноразовый код. Введите его в агенте StrictNanny на компьютере сына.
+                    одноразовый код. Введите его в агенте StrictNanny на компьютере учащегося.
                 </div>
             </div>
             <div class="nanny-buttons">
@@ -360,7 +360,7 @@ function renderPairing(data) {
                 <div class="nanny-code-box">
                     <span class="nanny-code">${esc(data.code)}</span>
                 </div>
-                <div class="nanny-text">Введите код в агенте StrictNanny на компьютере сына.</div>
+                <div class="nanny-text">Введите код в агенте StrictNanny на компьютере учащегося.</div>
                 <div class="nanny-hint">
                     Код одноразовый и действует до ${esc(formatTime(data.expires_at))} (${esc(String(ttl))} мин).
                     ${hasDevices ? ' Новый код отменяет предыдущий неиспользованный код.' : ''}

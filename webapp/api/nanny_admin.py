@@ -54,7 +54,7 @@ async def create_pairing_code(
     user: User = Depends(require_boss),
     session: AsyncSession = Depends(get_db_session),
 ):
-    """Одноразовый код для привязки ПК сына (живёт 15 минут)."""
+    """Одноразовый код для привязки ПК учащегося (живёт 15 минут)."""
     code, expires_at = await NannyService(session).create_pairing_code(user.id)
     return {
         "status": "ok",

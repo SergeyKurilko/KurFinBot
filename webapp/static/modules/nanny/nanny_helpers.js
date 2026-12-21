@@ -26,7 +26,7 @@ export const SEVERITIES = {
 export const STATUS_LABELS = {
     watching: 'наблюдение',
     paused: 'пауза',
-    idle: 'сын не за ПК',
+    idle: 'учащийся не за ПК',
     error: 'ошибка агента'
 };
 

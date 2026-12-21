@@ -262,7 +262,7 @@ class NannyViewsTests(unittest.TestCase):
         now = datetime(2026, 12, 21, 21, 0)
         day = datetime(2026, 12, 21, 0, 0)
         device = SimpleNamespace(
-            name="ПК <сына>",
+            name="ПК <учащегося>",
             monitoring_enabled=True,
             paused_until=None,
             last_seen_at=now - timedelta(minutes=1),
@@ -270,7 +270,7 @@ class NannyViewsTests(unittest.TestCase):
         )
         empty = views.build_daily_digest_text(device, [], day, now)
         self.assertIn("Событий за сегодня нет", empty)
-        self.assertIn("ПК &lt;сына&gt;", empty)
+        self.assertIn("ПК &lt;учащегося&gt;", empty)
 
         events = [
             SimpleNamespace(
@@ -391,7 +391,7 @@ class NannyKeyboardsTests(unittest.TestCase):
     def _device(self):
         return SimpleNamespace(
             id=42,
-            name="ПК сына",
+            name="ПК учащегося",
             monitoring_enabled=True,
             paused_until=None,
             last_seen_at=None,
