@@ -38,7 +38,9 @@ from handlers import nanny_views as views
 from handlers.states import NannyStates
 from keyboards import nanny_keyboards as kb
 from keyboards.inline import boss_main_keyboard
+from bot.config import config as bot_config
 from services.nanny_digest_service import NannyDigestScheduler, build_digests
+from services.nanny_pairing import decode_pairing_key, normalize_server_url
 from services.nanny_service import (
     COMMAND_RELOAD_CONFIG,
     COMMAND_SCREENSHOT_NOW,
@@ -531,11 +533,17 @@ class NannyHandlersTests(_BaseBotTest):
         cb = FakeCallback("nanny_pair")
         await self._do(handlers.nanny_pair, cb, state=self.state, db_user=self.parent)
         text, kwargs = last_edit(cb)
-        match = re.search(r"<code>([A-Z0-9]{8})</code>", text)
+        match = re.search(r"<code>(SN1\.[A-Za-z0-9_-]+)</code>", text)
         self.assertIsNotNone(match, text)
-        code = match.group(1)
+        pairing = decode_pairing_key(match.group(1))
+        server_url = normalize_server_url(bot_config.webapp_url)
+        self.assertEqual(pairing.url, server_url)
+        self.assertIn(f"<code>{server_url}</code>", text)
+        self.assertIn("python -m strictnanny pair", text)
+        code = pairing.code
+        self.assertRegex(code, r"^[A-Z0-9]{8}$")
 
-        # код из бота реально работает для привязки
+        # ключ из бота реально работает для привязки (код извлекается из ключа)
         async with self.factory() as session:
             device, token = await NannyService(session).pair_device(
                 code, hostname="SON-PC", os="Windows 11", agent_version="0.1.0"

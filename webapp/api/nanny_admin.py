@@ -9,9 +9,11 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from bot.config import config
 from database.database import get_db_session
 from database.models import User
 from database.nanny_models import NannyDevice
+from services.nanny_pairing import encode_pairing_key, normalize_server_url
 from services.nanny_service import (
     COMMAND_RESTART_AGENT,
     COMMAND_SCREENSHOT_NOW,
@@ -54,11 +56,17 @@ async def create_pairing_code(
     user: User = Depends(require_boss),
     session: AsyncSession = Depends(get_db_session),
 ):
-    """Одноразовый код для привязки ПК учащегося (живёт 15 минут)."""
+    """Одноразовый ключ привязки ПК учащегося (живёт 15 минут).
+
+    ``key`` = код + публичный адрес сервера (``WEBAPP_URL``), клиент берёт URL из ключа.
+    """
     code, expires_at = await NannyService(session).create_pairing_code(user.id)
+    server_url = normalize_server_url(config.webapp_url)
     return {
         "status": "ok",
         "code": code,
+        "key": encode_pairing_key(code, server_url),
+        "server_url": server_url,
         "expires_at": expires_at.isoformat(),
         "ttl_minutes": PAIRING_TTL_MINUTES,
     }

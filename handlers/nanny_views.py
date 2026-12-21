@@ -204,19 +204,31 @@ def build_no_devices_text() -> str:
 
 
 def build_pairing_text(
-    code: str, expires_at: datetime, has_devices: bool = False
+    key: str,
+    expires_at: datetime,
+    has_devices: bool = False,
+    *,
+    server_url: str | None = None,
 ) -> str:
     lines = [
-        "🔐 <b>Код привязки ПК</b>",
+        "🔐 <b>Ключ привязки ПК</b>",
         "",
-        f"<code>{esc(code)}</code>",
+        f"<code>{esc(key)}</code>",
         "",
-        "Введите код в агенте StrictNanny на компьютере учащегося.",
-        f"Код одноразовый и действует до {expires_at.strftime('%H:%M')} (15 мин).",
     ]
+    if server_url:
+        lines.append(f"🌐 Сервер: <code>{esc(server_url)}</code>")
+    lines.extend(
+        [
+            "Скопируйте ключ целиком (в нём уже есть адрес сервера) и выполните "
+            "на ПК учащегося:",
+            "<code>python -m strictnanny pair &lt;КЛЮЧ&gt;</code>",
+            f"Ключ одноразовый и действует до {expires_at.strftime('%H:%M')} (15 мин).",
+        ]
+    )
     if has_devices:
         lines.append("")
-        lines.append("Новый код отменяет предыдущий неиспользованный код.")
+        lines.append("Новый ключ отменяет предыдущий неиспользованный ключ.")
     return "\n".join(lines)
 
 

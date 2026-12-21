@@ -929,11 +929,20 @@ class NannyApiTests(_BaseNannyTest):
         self.assertEqual(response.status_code, 400)
 
     async def test_admin_pairing_code_endpoint(self):
+        from bot.config import config as bot_config
+        from services.nanny_pairing import decode_pairing_key, normalize_server_url
+
         response = await self.client.post("/api/nanny/admin/pairing-code")
         self.assertEqual(response.status_code, 200, response.text)
         payload = response.json()
         self.assertEqual(len(payload["code"]), 8)
         self.assertEqual(payload["ttl_minutes"], 15)
+        expected_url = normalize_server_url(bot_config.webapp_url)
+        self.assertEqual(payload["server_url"], expected_url)
+        self.assertTrue(payload["key"].startswith("SN1."))
+        decoded = decode_pairing_key(payload["key"])
+        self.assertEqual(decoded.code, payload["code"])
+        self.assertEqual(decoded.url, expected_url)
 
     async def test_admin_requires_boss(self):
         self.current_user = self.employee

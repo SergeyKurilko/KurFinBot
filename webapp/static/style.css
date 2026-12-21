@@ -738,6 +738,14 @@ button:disabled {
     word-break: break-all;
 }
 
+.nanny-code.nanny-key {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    line-height: 1.45;
+    word-break: break-all;
+}
+
 .nanny-form {
     display: flex;
     flex-direction: column;
@@ -1003,5 +1011,10 @@ button:disabled {
     .nanny-code {
         font-size: 26px;
         letter-spacing: 2px;
+    }
+
+    .nanny-code.nanny-key {
+        font-size: 12px;
+        letter-spacing: 0.2px;
     }
 }

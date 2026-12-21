@@ -18,11 +18,13 @@ from aiogram.fsm.context import FSMContext
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from bot.config import config
 from database.models import User
 from database.nanny_models import NannyDevice, NannyRule
 from handlers import nanny_views as views
 from handlers.states import NannyStates
 from keyboards import nanny_keyboards as kb
+from services.nanny_pairing import encode_pairing_key, normalize_server_url
 from services.nanny_service import (
     COMMAND_RESTART_AGENT,
     COMMAND_SCREENSHOT_NOW,
@@ -236,9 +238,13 @@ async def nanny_pair(
     service = NannyService(session)
     code, expires_at = await service.create_pairing_code(db_user.id)
     devices = await service.list_devices(db_user.id)
+    server_url = normalize_server_url(config.webapp_url)
+    key = encode_pairing_key(code, server_url)
     await _safe_edit(
         callback,
-        views.build_pairing_text(code, expires_at, bool(devices)),
+        views.build_pairing_text(
+            key, expires_at, bool(devices), server_url=server_url
+        ),
         kb.pairing_keyboard(bool(devices)),
     )
     await _answer(callback)

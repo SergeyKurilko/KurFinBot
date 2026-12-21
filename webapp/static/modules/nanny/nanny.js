@@ -353,34 +353,40 @@ function renderPairing(data) {
     setHeader('🎓 Учёба');
     const hasDevices = state.deviceList.length > 0;
     const ttl = data.ttl_minutes ?? 15;
+    const pairingKey = data.key || data.code;
+    const serverLine = data.server_url
+        ? `<div class="nanny-hint">🌐 Сервер: <code>${esc(data.server_url)}</code></div>`
+        : '';
     mount(`
         <div class="nanny-wrap">
             <div class="nanny-card">
-                <div class="nanny-title">🔐 Код привязки ПК</div>
+                <div class="nanny-title">🔐 Ключ привязки ПК</div>
                 <div class="nanny-code-box">
-                    <span class="nanny-code">${esc(data.code)}</span>
+                    <span class="nanny-code nanny-key">${esc(pairingKey)}</span>
                 </div>
-                <div class="nanny-text">Введите код в агенте StrictNanny на компьютере учащегося.</div>
+                ${serverLine}
+                <div class="nanny-text">
+                </div>
                 <div class="nanny-hint">
-                    Код одноразовый и действует до ${esc(formatTime(data.expires_at))} (${esc(String(ttl))} мин).
-                    ${hasDevices ? ' Новый код отменяет предыдущий неиспользованный код.' : ''}
+                    Ключ одноразовый и действует до ${esc(formatTime(data.expires_at))} (${esc(String(ttl))} мин).
+                    ${hasDevices ? ' Новый ключ отменяет предыдущий неиспользованный ключ.' : ''}
                 </div>
             </div>
             <div class="nanny-buttons">
-                <button id="nannyCopyCode" class="nanny-btn nanny-btn-primary">📋 Скопировать код</button>
-                <button id="nannyNewCodeBtn" class="nanny-btn nanny-btn-secondary">🔄 Новый код</button>
+                <button id="nannyCopyCode" class="nanny-btn nanny-btn-primary">📋 Скопировать ключ</button>
+                <button id="nannyNewCodeBtn" class="nanny-btn nanny-btn-secondary">🔄 Новый ключ</button>
                 <button id="nannyPairBack" class="nanny-btn nanny-btn-secondary">⬅️ Назад</button>
             </div>
         </div>`);
     bindClick('nannyCopyCode', (btn) => runAction(btn, '⏳ Копирование...', async () => {
-        await copyText(data.code);
-        showToast('📋 Код скопирован');
+        await copyText(pairingKey);
+        showToast('📋 Ключ скопирован');
     }));
-    bindClick('nannyNewCodeBtn', (btn) => runAction(btn, '⏳ Новый код...', async () => {
+    bindClick('nannyNewCodeBtn', (btn) => runAction(btn, '⏳ Новый ключ...', async () => {
         const fresh = await NannyApi.createPairingCode();
         state.navToken += 1;
         renderPairing(fresh);
-        showToast('🔐 Создан новый код');
+        showToast('🔐 Создан новый ключ');
     }));
     bindClick('nannyPairBack', () => {
         if (hasDevices) Nanny.showDevicesList();
