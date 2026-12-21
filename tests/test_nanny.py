@@ -21,7 +21,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 os.environ.setdefault("BOT_TOKEN", "123456:TEST_TOKEN")
-os.environ.setdefault("POLAND_PROXY_URL", "socks5://127.0.0.1:1080")
 
 import httpx
 from aiogram.exceptions import TelegramBadRequest

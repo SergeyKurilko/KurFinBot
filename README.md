@@ -70,7 +70,6 @@ pip install -r requirements.txt
 
 ```env
 BOT_TOKEN=123456:ABC...
-POLAND_PROXY_URL=socks5://user:pass@host:port
 START_USERS=111111111|BossName|true,222222222|EmployeeName|false
 WEBAPP_URL=http://localhost:8000
 ENVIRONMENT=development
@@ -79,7 +78,6 @@ ENVIRONMENT=development
 | Переменная | Обязательно | Описание |
 |------------|-------------|----------|
 | `BOT_TOKEN` | да | токен бота от [@BotFather](https://t.me/BotFather) |
-| `POLAND_PROXY_URL` | да* | прокси (сейчас требуется конфигом; сессия через прокси в коде закомментирована) |
 | `START_USERS` | да | начальные пользователи при `init_db` |
 | `WEBAPP_URL` | нет | URL Mini App (по умолчанию `http://localhost:8000`) |
 | `ENVIRONMENT` | нет | `development` или `production` |

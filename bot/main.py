@@ -20,7 +20,6 @@ load_dotenv()
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.fsm.storage.redis import RedisStorage  # для продакшена
-from aiogram.client.session.aiohttp import AiohttpSession # для проксирования
 
 from bot.config import config
 from database.database import init_db, dispose_engine
@@ -99,9 +98,6 @@ async def main():
     """Главная функция запуска"""
 
     # 1. Создаем бота
-    # proxy_url = config.proxy
-    # bot_session = AiohttpSession(proxy=proxy_url)
-    # bot = Bot(token=config.token, default=DefaultBotProperties(parse_mode='HTML'), session=bot_session)
     bot = Bot(token=config.token, default=DefaultBotProperties(parse_mode='HTML'))
 
     # 2. Выбираем хранилище для FSM (Finite State Machine)

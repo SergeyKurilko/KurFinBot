@@ -17,7 +17,6 @@ from typing import Any, Protocol
 
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
-from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.exceptions import (
     TelegramAPIError,
     TelegramBadRequest,
@@ -46,13 +45,10 @@ class TelegramSender(Protocol):
 class AiogramSender:
     """Боевой отправитель: отдельный Bot webapp-процесса (только send*, без polling)."""
 
-    def __init__(self, token: str | None = None, proxy: str | None = None):
-        proxy_url = config.proxy if proxy is None else proxy
-        session = AiohttpSession(proxy=proxy_url) if proxy_url else AiohttpSession()
+    def __init__(self, token: str | None = None):
         self._bot = Bot(
             token=token or config.token,
             default=DefaultBotProperties(parse_mode="HTML"),
-            session=session,
         )
 
     async def send_message(self, chat_id: int, text: str) -> None:

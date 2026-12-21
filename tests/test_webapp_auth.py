@@ -21,7 +21,6 @@ if str(ROOT) not in sys.path:
 
 # bot.config читает окружение на этапе импорта
 os.environ.setdefault("BOT_TOKEN", "123456:TEST_TOKEN")
-os.environ.setdefault("POLAND_PROXY_URL", "socks5://127.0.0.1:1080")
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
