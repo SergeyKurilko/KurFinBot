@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
@@ -6,7 +7,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from pathlib import Path
 
 from database.database import init_db, dispose_engine
+from services.nanny_notifier import AiogramSender, NannyNotifier
+from services.nanny_watchdog import nanny_watchdog_loop
 from webapp.api import auth, test, cash, money, employees, supervision
+from webapp.api import nanny_agent, nanny_admin
 
 logger = logging.getLogger(__name__)
 
@@ -17,9 +21,23 @@ async def lifespan(app: FastAPI):
     logger.info("🚀 WebApp сервер запускается...")
     await init_db()
     logger.info("✅ База данных готова")
+
+    # StrictNanny: очередь уведомлений и сторож «агент не на связи»
+    sender = AiogramSender()
+    notifier = NannyNotifier(sender)
+    app.state.nanny_notifier = notifier
+    watchdog_task = asyncio.create_task(
+        nanny_watchdog_loop(notifier), name="nanny-watchdog"
+    )
+
     yield
     # Шатдаун
     logger.info("🛑 WebApp сервер останавливается...")
+    app.state.nanny_notifier = None
+    watchdog_task.cancel()
+    await asyncio.gather(watchdog_task, return_exceptions=True)
+    await notifier.close()
+    await sender.close()
     await dispose_engine()
     logger.info("Соединения с БД закрыты")
 
@@ -51,6 +69,8 @@ app.include_router(cash.router, prefix="/api/cash", tags=["cash"])
 app.include_router(money.router, prefix="/api/money", tags=["money"])
 app.include_router(employees.router, prefix="/api/employees", tags=["employees"])
 app.include_router(supervision.router, prefix="/api/supervision", tags=["supervision"])
+app.include_router(nanny_agent.router, prefix="/api/nanny/agent", tags=["nanny-agent"])
+app.include_router(nanny_admin.router, prefix="/api/nanny/admin", tags=["nanny-admin"])
 
 # Корневой путь - отдаем index.html
 @app.get("/")

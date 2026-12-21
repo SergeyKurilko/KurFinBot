@@ -24,3 +24,16 @@ class NavigationStates(StatesGroup):
     # scores_menu = State()         # Меню score
     # admin_menu = State()          # Меню администратора
     # settings_menu = State()       # Меню настроек
+
+
+class NannyStates(StatesGroup):
+    """FSM StrictNanny: мастер создания правила и редактор расписания."""
+
+    nanny_rule_name = State()
+    nanny_rule_match = State()
+    nanny_rule_process = State()
+    nanny_rule_window = State()
+    nanny_rule_severity = State()
+    nanny_rule_schedule = State()
+    nanny_schedule_edit = State()
+    nanny_schedule_windows = State()

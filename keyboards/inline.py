@@ -15,6 +15,9 @@ boss_main_keyboard = InlineKeyboardMarkup(
             )
         ],
         [
+            InlineKeyboardButton(text="🎓 Учёба", callback_data="nanny_menu")
+        ],
+        [
             InlineKeyboardButton(
                 text="🚀 Запустить",
                 web_app=WebAppInfo(url=config.webapp_url),  # URL из конфига

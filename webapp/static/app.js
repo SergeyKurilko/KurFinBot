@@ -4,6 +4,7 @@ import { Accounts } from "./modules/cash_accounts/get_accounts.js";
 import { Employees } from "./modules/employees/get_employees.js";
 import { Profile } from "./modules/money/get_my_profile.js";
 import { Supervision } from "./modules/supervision/supervision.js";
+import { Nanny } from "./modules/nanny/nanny.js";
 
 // Получаем объект Telegram WebApp
 const tg = window.Telegram.WebApp;
@@ -47,6 +48,7 @@ function renderMainMenu() {
             <button id="employeesList" class="main-button">Получатели</button>
             <button id="cashAccountsList" class="main-button">Все счета</button>
             <button id="TotalBalance" class="main-button">Общий баланс</button>
+            <button id="nannyButton" class="main-button">🎓 Учёба</button>
             <button id="supervisionButton" class="main-button">🆘 Нужен присмотр</button>
         `;
         document.getElementById("employeesList").onclick =
@@ -54,6 +56,7 @@ function renderMainMenu() {
         document.getElementById("cashAccountsList").onclick =
             Accounts.getAllCashAccounts;
         document.getElementById("TotalBalance").onclick = Accounts.getTotalBalance;
+        document.getElementById("nannyButton").onclick = () => Nanny.open();
         document.getElementById("supervisionButton").onclick =
             Supervision.open.bind(Supervision);
     } else {
@@ -162,6 +165,7 @@ window.goToHomePage = goToHomePage;
 window.Accounts = Accounts;
 window.Employees = Employees;
 window.Supervision = Supervision;
+window.Nanny = Nanny;
 window.authenticate = authenticate;
 
 // Делаем testApi глобальной для onclick

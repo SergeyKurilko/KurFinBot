@@ -6,6 +6,7 @@ from typing import AsyncGenerator
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from sqlalchemy import select
 from database.models import User, Money, Base, Supervision, SupervisionCheck
+import database.nanny_models  # noqa: F401  # регистрирует nanny_* таблицы в Base.metadata
 from utils.time_utils import now_msk
 
 PROJECT_ROOT = Path(__file__).parent.parent.absolute()

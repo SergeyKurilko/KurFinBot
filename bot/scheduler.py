@@ -8,6 +8,7 @@ from aiogram import Bot
 
 from services.scheduler_service import DailyRewardScheduler
 from services.supervision_scheduler_service import SupervisionScheduler
+from services.nanny_digest_service import NannyDigestScheduler
 from utils.time_utils import MOSCOW_TZ
 
 logger = logging.getLogger(__name__)
@@ -26,6 +27,7 @@ def setup_scheduler(bot: Bot):
         "daily_reward_morning",
         "daily_reward_evening",
         "supervision_tick",
+        "nanny_daily_digest",
     ):
         try:
             scheduler.remove_job(job_id)
@@ -62,8 +64,18 @@ def setup_scheduler(bot: Bot):
         coalesce=True,
     )
 
+    # Дневной дайджест StrictNanny (учёба сына)
+    scheduler.add_job(
+        NannyDigestScheduler.run_daily_digest,
+        trigger=CronTrigger(hour=21, minute=0, timezone=MOSCOW_TZ),
+        args=[bot],
+        id="nanny_daily_digest",
+        name="Дневной дайджест StrictNanny",
+        replace_existing=True,
+    )
+
     logger.info(
-        "⏰ Планировщик настроен: 6:00, 19:00 и проверки присмотра каждые %s сек.",
+        "⏰ Планировщик настроен: 6:00, 19:00, 21:00 (StrictNanny) и проверки присмотра каждые %s сек.",
         SUPERVISION_TICK_SECONDS,
     )
 
