@@ -1,5 +1,10 @@
+import logging
+
 from aiogram import BaseMiddleware
+
 from services.user_service import UserService
+
+logger = logging.getLogger(__name__)
 
 
 class UserMiddleware(BaseMiddleware):
@@ -23,8 +28,11 @@ class UserMiddleware(BaseMiddleware):
         user_service = UserService(session)
         db_user = await user_service.get_user(telegram_id=telegram_user.id)
         if not db_user:
-            print(f"Пришел левый чувак!{'*' * 55}")
-            return await handler(event, data)
+            logger.info(
+                "Игнорируется апдейт от пользователя вне allowlist: telegram_id=%s",
+                telegram_user.id,
+            )
+            return
 
         # Инжектим в хэндлер
         data["db_user"] = db_user

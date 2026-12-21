@@ -1,109 +1,160 @@
 import hashlib
 import hmac
 import json
-from urllib.parse import parse_qs
+import logging
 import time
+from typing import Any
+from urllib.parse import parse_qsl
 
-from fastapi import APIRouter, HTTPException, Header, Depends
+from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.config import config
 from database.database import get_db_session
+from database.models import User
 from repository.user_repo import UserRepository
-from services.user_service import UserService
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+INIT_DATA_HEADER = "X-Telegram-Init-Data"
+INIT_DATA_MAX_AGE_SECONDS = 24 * 60 * 60
+INIT_DATA_MAX_FUTURE_SKEW_SECONDS = 5 * 60
 
-def verify_telegram_init_data(init_data: str) -> dict:
+
+class InitDataError(ValueError):
+    """Данные Telegram WebApp отсутствуют, повреждены, устарели или не прошли проверку подписи."""
+
+
+def _derive_secret_key(bot_token: str) -> bytes:
+    """Ключ для проверки подписи initData согласно документации Telegram."""
+    return hmac.new(b"WebAppData", bot_token.encode("utf-8"), hashlib.sha256).digest()
+
+
+def _parse_init_data(init_data: str) -> dict[str, str]:
+    """Разбирает initData в словарь, отклоняя пустые строки, мусор и дубли полей."""
+    if not isinstance(init_data, str) or not init_data:
+        raise InitDataError("initData is empty")
+
+    try:
+        pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True)
+    except ValueError as e:
+        raise InitDataError(f"Malformed initData: {e}") from e
+
+    data: dict[str, str] = {}
+    for key, value in pairs:
+        if key in data:
+            raise InitDataError(f"Duplicate field in initData: {key}")
+        data[key] = value
+    return data
+
+
+def verify_telegram_init_data(
+    init_data: str,
+    *,
+    bot_token: str | None = None,
+    max_age_seconds: int | None = INIT_DATA_MAX_AGE_SECONDS,
+    now: float | None = None,
+) -> dict[str, Any]:
     """
-    Проверяет подпись данных от Telegram
-    Возвращает данные пользователя или выбрасывает исключение
+    Проверяет подпись данных Telegram WebApp и возвращает данные пользователя.
+
+    Алгоритм: https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app
+    secret_key = HMAC_SHA256(key="WebAppData", msg=bot_token)
+    hash = HMAC_SHA256(secret_key, data_check_string), где data_check_string —
+    все поля кроме hash, отсортированные по имени и склеенные через "\\n" как key=value.
+
+    Бросает InitDataError (наследник ValueError), если данные невалидны или устарели.
     """
-    # Парсим строку
-    params = parse_qs(init_data)
+    data = _parse_init_data(init_data)
 
-    # Проверяем наличие обязательных полей
-    required_fields = ["hash", "auth_date", "user"]
-    for field in required_fields:
-        if field not in params:
-            raise ValueError(f"Missing required field: {field}")
+    received_hash = data.pop("hash", None)
+    if not received_hash:
+        raise InitDataError("Missing required field: hash")
 
-    received_hash = params["hash"][0]
-    auth_date = int(params["auth_date"][0])
+    auth_date_raw = data.get("auth_date")
+    if not auth_date_raw:
+        raise InitDataError("Missing required field: auth_date")
+    try:
+        auth_date = int(auth_date_raw)
+    except ValueError as e:
+        raise InitDataError("Invalid auth_date") from e
 
-    # Проверяем, что данные не устарели (максимум 24 часа)
-    if time.time() - auth_date > 86400:
-        raise ValueError("Data is too old")
+    user_raw = data.get("user")
+    if not user_raw:
+        raise InitDataError("Missing required field: user")
+    try:
+        user_data = json.loads(user_raw)
+    except json.JSONDecodeError as e:
+        raise InitDataError("Invalid user field") from e
+    if not isinstance(user_data, dict) or not isinstance(user_data.get("id"), int):
+        raise InitDataError("Missing user id")
 
-    # Удаляем hash из параметров для проверки
-    params.pop("hash")
-
-    # Сортируем и собираем строку для проверки
-    sorted_params = sorted(params.items())
-    data_check_string = "\n".join([f"{k}={v[0]}" for k, v in sorted_params])
-
-    # Вычисляем HMAC-SHA256
-    secret_key = hashlib.sha256(config.token.encode()).digest()
+    token = bot_token if bot_token is not None else config.token
+    data_check_string = "\n".join(f"{key}={data[key]}" for key in sorted(data))
     calculated_hash = hmac.new(
-        secret_key, data_check_string.encode(), hashlib.sha256
+        _derive_secret_key(token),
+        data_check_string.encode("utf-8"),
+        hashlib.sha256,
     ).hexdigest()
+    if not hmac.compare_digest(calculated_hash, received_hash):
+        raise InitDataError("Invalid hash")
 
-    # Сравниваем
-    # if calculated_hash != received_hash:
-    #     raise ValueError("Invalid hash")
-
-    # Парсим данные пользователя
-    user_json = params.get("user", ["{}"])[0]
-    user_data = json.loads(user_json)
+    current_time = time.time() if now is None else now
+    if max_age_seconds is not None and current_time - auth_date > max_age_seconds:
+        raise InitDataError("Data is too old")
+    if auth_date - current_time > INIT_DATA_MAX_FUTURE_SKEW_SECONDS:
+        raise InitDataError("auth_date is in the future")
 
     return {
-        "id": user_data.get("id"),
+        "id": user_data["id"],
         "first_name": user_data.get("first_name"),
         "last_name": user_data.get("last_name"),
         "username": user_data.get("username"),
         "language_code": user_data.get("language_code"),
+        "auth_date": auth_date,
+        "query_id": data.get("query_id"),
     }
 
 
-@router.post("/verify")
-async def verify_user(
-    init_data: str = Header(..., alias="X-Telegram-Init-Data"),
+async def get_current_user(
+    init_data: str = Header(..., alias=INIT_DATA_HEADER),
     session: AsyncSession = Depends(get_db_session),
-):
+) -> User:
     """
-    Верификация пользователя по данным из Telegram WebApp
+    FastAPI-зависимость: проверяет подпись initData и возвращает пользователя из БД.
+
+    401 — данные Telegram WebApp невалидны или устарели;
+    403 — пользователь не входит в allowlist (START_USERS).
     """
     try:
-        # Проверяем подпись
         telegram_user = verify_telegram_init_data(init_data)
+    except InitDataError as e:
+        logger.warning("Отклонены данные Telegram WebApp: %s", e)
+        raise HTTPException(
+            status_code=401, detail="Invalid Telegram init data"
+        ) from e
 
-        # Находим или создаем пользователя в БД
-        # user_repo = UserRepository(session)
-        user_service = UserService(session=session)
-
-        # Используем ваш существующий метод из UserService
-        # Если такого метода нет, создадим пользователя вручную
-        user = await user_service.get_user(
-            telegram_id=telegram_user["id"],
-            # first_name=telegram_user["first_name"],
-            # last_name=telegram_user.get("last_name", ""),
-            # username=telegram_user.get("username", ""),
-            # language_code=telegram_user.get("language_code"),
+    user = await UserRepository(session).get_by_telegram_id(telegram_user["id"])
+    if user is None:
+        logger.warning(
+            "Отклонён вход пользователю вне allowlist: telegram_id=%s",
+            telegram_user["id"],
         )
+        raise HTTPException(status_code=403, detail="User is not allowed")
+    return user
 
-        return {
-            "status": "ok",
-            "user": {
-                "id": user.id,
-                "telegram_id": user.id,
-                "username": user.username,
-                # "first_name": user.first_name,
-                "is_boss": getattr(user, "is_boss", False),
-            },
-        }
 
-    except ValueError as e:
-        raise HTTPException(status_code=401, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
+@router.post("/verify")
+async def verify_user(user: User = Depends(get_current_user)):
+    """Верификация пользователя по данным из Telegram WebApp."""
+    return {
+        "status": "ok",
+        "user": {
+            "id": user.id,
+            "telegram_id": user.id,
+            "username": user.username,
+            "is_boss": getattr(user, "is_boss", False),
+        },
+    }
