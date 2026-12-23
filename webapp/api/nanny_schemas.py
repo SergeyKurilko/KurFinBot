@@ -17,6 +17,79 @@ CONDITION_FIELDS = {
 }
 SCREENSHOT_FIELDS = {"mode", "max_width", "quality"}
 ACTIONS_FIELDS = {"notify", "screenshot", "cooldown_s", "aggregate_s"}
+DEFAULT_SCREENSHOT_MODE = "window_monitor"
+
+_HOTKEY_MODIFIERS = {
+    "ctrl": "ctrl",
+    "control": "ctrl",
+    "alt": "alt",
+    "shift": "shift",
+    "win": "win",
+    "windows": "win",
+    "meta": "win",
+    "super": "win",
+}
+_HOTKEY_NAMED_KEYS = {
+    "space": "space",
+    "tab": "tab",
+    "enter": "enter",
+    "return": "enter",
+    "esc": "esc",
+    "escape": "esc",
+    "backspace": "backspace",
+    "delete": "delete",
+    "del": "delete",
+    "insert": "insert",
+    "ins": "insert",
+    "home": "home",
+    "end": "end",
+    "pageup": "pageup",
+    "pgup": "pageup",
+    "pagedown": "pagedown",
+    "pgdn": "pagedown",
+    "left": "left",
+    "up": "up",
+    "right": "right",
+    "down": "down",
+}
+
+
+def normalize_hotkey(value: Any) -> str:
+    """Проверяет и нормализует хоткей в формате агента (ctrl+alt+shift+y)."""
+    if not isinstance(value, str):
+        raise ValueError("Хоткей должен быть строкой")
+    text = value.strip().lower()
+    if not text:
+        raise ValueError("Хоткей не должен быть пустым")
+    if len(text) > 64:
+        raise ValueError("Хоткей должен быть не длиннее 64 символов")
+    parts = [part.strip() for part in re.split(r"\s*\+\s*", text)]
+    if not parts or any(not part for part in parts):
+        raise ValueError("Некорректная запись хоткея")
+    key_token = parts[-1]
+    modifier_tokens = parts[:-1]
+    if not modifier_tokens:
+        raise ValueError("Хоткей должен содержать модификатор (ctrl/alt/shift/win)")
+    modifiers: set[str] = set()
+    for token in modifier_tokens:
+        canonical_mod = _HOTKEY_MODIFIERS.get(token)
+        if canonical_mod is None:
+            raise ValueError(f"Неизвестный модификатор хоткея: {token}")
+        if canonical_mod in modifiers:
+            raise ValueError(f"Модификатор повторяется: {token}")
+        modifiers.add(canonical_mod)
+    if len(key_token) == 1 and (
+        (key_token.isalpha() and key_token.isascii()) or key_token.isdigit()
+    ):
+        key_canonical = key_token
+    elif re.fullmatch(r"f([1-9]|1[0-9]|2[0-4])", key_token):
+        key_canonical = key_token
+    else:
+        key_canonical = _HOTKEY_NAMED_KEYS.get(key_token)
+        if key_canonical is None:
+            raise ValueError(f"Неизвестная клавиша хоткея: {key_token}")
+    ordered = [name for name in ("ctrl", "alt", "shift", "win") if name in modifiers]
+    return "+".join([*ordered, key_canonical])
 
 
 # ---------- Валидаторы тел правил ----------
@@ -295,3 +368,29 @@ class PauseRequest(BaseModel):
     """minutes=null — выключить наблюдение до ручного включения."""
 
     minutes: int | None = Field(None, ge=1, le=60 * 24 * 7)
+
+
+# ---------- Настройки устройства ----------
+
+
+class ScreenshotSettingsUpdate(BaseModel):
+    mode: Literal["window_monitor", "primary_monitor"] | None = None
+    max_width: int | None = Field(None, ge=100, le=4000)
+    quality: int | None = Field(None, ge=20, le=95)
+
+
+class DeviceSettingsUpdate(BaseModel):
+    """Частичное обновление настроек устройства (незаданные поля сохраняются)."""
+
+    hotkey: str | None = Field(None, max_length=64)
+    heartbeat_s: float | None = Field(None, ge=5, le=300)
+    command_poll_s: float | None = Field(None, ge=1, le=25)
+    config_poll_s: float | None = Field(None, ge=5, le=300)
+    idle_s: float | None = Field(None, ge=30, le=86400)
+    observe_interval_s: float | None = Field(None, ge=0.25, le=5)
+    screenshot: ScreenshotSettingsUpdate | None = None
+
+    @field_validator("hotkey")
+    @classmethod
+    def _check_hotkey(cls, value: str | None) -> str | None:
+        return None if value is None else normalize_hotkey(value)

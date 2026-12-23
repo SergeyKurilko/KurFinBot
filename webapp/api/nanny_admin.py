@@ -22,7 +22,12 @@ from services.nanny_service import (
     NannyService,
 )
 from webapp.api.auth import get_current_user
-from webapp.api.nanny_schemas import PauseRequest, RuleIn, RuleUpdate
+from webapp.api.nanny_schemas import (
+    DeviceSettingsUpdate,
+    PauseRequest,
+    RuleIn,
+    RuleUpdate,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -145,6 +150,77 @@ async def restart_agent(
     device = await _get_device(service, user.id, device_id)
     command = await service.enqueue_command(device, COMMAND_RESTART_AGENT)
     return {"status": "ok", "command_id": command.id}
+
+
+@router.delete("/devices/{device_id}")
+async def delete_device(
+    device_id: int,
+    user: User = Depends(require_boss),
+    session: AsyncSession = Depends(get_db_session),
+):
+    """Отвязывает ПК: правила, события, команды и активные коды привязки удаляются."""
+    service = NannyService(session)
+    device = await _get_device(service, user.id, device_id)
+    await service.delete_device(device, user.id)
+    return {"status": "ok"}
+
+
+@router.get("/devices/{device_id}/settings")
+async def get_device_settings(
+    device_id: int,
+    user: User = Depends(require_boss),
+    session: AsyncSession = Depends(get_db_session),
+):
+    service = NannyService(session)
+    device = await _get_device(service, user.id, device_id)
+    return {
+        "status": "ok",
+        "settings": service.get_effective_settings(device),
+        "config_version": device.config_version,
+    }
+
+
+@router.put("/devices/{device_id}/settings")
+async def update_device_settings(
+    device_id: int,
+    payload: DeviceSettingsUpdate,
+    user: User = Depends(require_boss),
+    session: AsyncSession = Depends(get_db_session),
+):
+    service = NannyService(session)
+    device = await _get_device(service, user.id, device_id)
+    settings = await service.update_device_settings(
+        device,
+        payload.model_dump(exclude_unset=True, exclude_none=True),
+    )
+    return {
+        "status": "ok",
+        "settings": settings,
+        "config_version": device.config_version,
+        "device": service.device_summary(device),
+    }
+
+
+@router.get("/devices/{device_id}/report")
+async def daily_report(
+    device_id: int,
+    date: str | None = Query(None, description="День в МСК, YYYY-MM-DD"),
+    user: User = Depends(require_boss),
+    session: AsyncSession = Depends(get_db_session),
+):
+    """Сводка за день: агрегаты по событиям, без скриншотов и содержимого событий."""
+    service = NannyService(session)
+    device = await _get_device(service, user.id, device_id)
+    day = None
+    if date:
+        try:
+            day = datetime.strptime(date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
+    report = await service.build_daily_report(device, day)
+    report["device_id"] = device.id
+    report["device_name"] = device.name
+    return {"status": "ok", "report": report}
 
 
 # ---------- Правила ----------

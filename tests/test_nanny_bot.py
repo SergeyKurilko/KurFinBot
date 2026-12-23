@@ -306,7 +306,7 @@ class NannyViewsTests(unittest.TestCase):
             ),
         ]
         text = views.build_daily_digest_text(device, events, day, now)
-        self.assertIn("Учёба за 21.12.2026", text)
+        self.assertIn("Удаленный контроль за 21.12.2026", text)
         self.assertIn("Всего событий: 3", text)
         self.assertIn("YouTube &lt;видео&gt; — 2 (3 мин)", text)
         self.assertIn("Проверка защиты — 1", text)
@@ -405,11 +405,11 @@ class NannyKeyboardsTests(unittest.TestCase):
             config_version=3,
         )
 
-    def test_boss_main_menu_has_nanny_button(self):
+    def test_boss_main_menu_has_no_nanny_button(self):
         cbs = kb_callbacks(boss_main_keyboard)
-        self.assertIn("nanny_menu", cbs)
+        self.assertNotIn("nanny_menu", cbs)
         texts = kb_texts(boss_main_keyboard)
-        self.assertTrue(any("Учёба" in t for t in texts))
+        self.assertFalse(any("Учёба" in t or "Удаленный контроль" in t for t in texts))
 
     def test_all_keyboards_fit_callback_limit(self):
         device = self._device()
@@ -450,6 +450,32 @@ class NannyKeyboardsTests(unittest.TestCase):
         pause_menu = kb_callbacks(kb.pause_menu_keyboard(device))
         self.assertIn("nanny_resume:42", pause_menu)
         self.assertIn("nanny_pause:42:tomorrow", pause_menu)
+
+
+class NannyWebAppMenuTests(unittest.TestCase):
+    def test_menu_button_renamed_and_last(self):
+        app_js = (ROOT / "webapp/static/app.js").read_text(encoding="utf-8")
+        self.assertIn("Удаленный контроль", app_js)
+        self.assertNotIn("Учёба", app_js)
+        boss_block = app_js.split("if (window.currentUser?.is_boss) {", 1)[1].split("} else {", 1)[0]
+        self.assertLess(
+            boss_block.index('id="supervisionButton"'),
+            boss_block.index('id="nannyButton"'),
+        )
+
+    def test_nanny_ui_renamed_and_client_methods_present(self):
+        nanny_js = (ROOT / "webapp/static/modules/nanny/nanny.js").read_text(encoding="utf-8")
+        api_js = (ROOT / "webapp/static/modules/nanny/nanny_api.js").read_text(encoding="utf-8")
+        self.assertIn("Удаленный контроль", nanny_js)
+        self.assertNotIn("Учёба", nanny_js)
+        for method in (
+            "deleteDevice(",
+            "getSettings(",
+            "updateSettings(",
+            "getReport(",
+            "restartAgent(",
+        ):
+            self.assertIn(method, api_js)
 
 
 # ---------- Дайджест ----------
@@ -504,7 +530,7 @@ class NannyDigestTests(_BaseBotTest):
         self.assertEqual(count, 1)
         self.assertEqual(sent[0]["chat_id"], PARENT_ID)
         self.assertEqual(sent[0]["parse_mode"], "HTML")
-        self.assertIn("Учёба за", sent[0]["text"])
+        self.assertIn("Удаленный контроль за", sent[0]["text"])
         self.assertIn("steam.exe", sent[0]["text"])
 
         class BadBot:

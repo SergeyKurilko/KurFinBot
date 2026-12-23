@@ -1,5 +1,5 @@
 // webapp/static/modules/nanny/nanny.js
-// Mini App: раздел «🎓 Учёба» (StrictNanny) — устройства, пауза, снимок экрана,
+// Mini App: раздел «🛡 Удаленный контроль» (StrictNanny) — устройства, пауза, снимок экрана,
 // журнал событий, правила (мастер создания) и редактор расписания.
 
 import { NannyApi } from './nanny_api.js';
@@ -177,7 +177,7 @@ function upsertRule(rule) {
 }
 
 function renderError(message, retry) {
-    setHeader('🎓 Учёба');
+    setHeader('🛡 Удаленный контроль');
     mount(`
         <div class="nanny-wrap">
             <div class="nanny-card">
@@ -196,15 +196,15 @@ function renderError(message, retry) {
 // ---------- Устройства ----------
 
 function renderEntry() {
-    setHeader('🎓 Учёба');
+    setHeader('🛡 Удаленный контроль');
     mount(`
         <div class="nanny-wrap">
             <div class="nanny-card nanny-empty">
-                <div class="nanny-empty-icon">🎓</div>
+                <div class="nanny-empty-icon">🛡</div>
                 <div class="nanny-title">StrictNanny</div>
                 <div class="nanny-text">
-                    Пока ни один ПК не привязан. Нажмите «➕ Привязать ПК» — бот выдаст
-                    одноразовый код. Введите его в агенте StrictNanny на компьютере учащегося.
+                    Пока ни один ПК не привязан. Нажмите «➕ Привязать ПК» — здесь будет
+                    показан одноразовый ключ. Введите его в агенте StrictNanny на компьютере учащегося.
                 </div>
             </div>
             <div class="nanny-buttons">
@@ -217,7 +217,7 @@ function renderEntry() {
 }
 
 function renderDevicesList() {
-    setHeader('🎓 Учёба');
+    setHeader('🛡 Удаленный контроль');
     const devices = state.deviceList;
     const items = devices.map((device) => {
         const status = deviceStatus(device);
@@ -240,7 +240,7 @@ function renderDevicesList() {
             <div class="nanny-section-title">📱 Устройства</div>
             ${devices.length
                 ? `<div class="nanny-list">${items}</div><div class="nanny-hint">Выберите устройство или привяжите новое.</div>`
-                : `<div class="nanny-card"><div class="nanny-text">Пока ни один ПК не привязан. Нажмите «➕ Привязать ПК» — бот выдаст одноразовый код.</div></div>`}
+                : `<div class="nanny-card"><div class="nanny-text">Пока ни один ПК не привязан. Нажмите «➕ Привязать ПК» — здесь будет показан одноразовый ключ.</div></div>`}
             <div class="nanny-buttons">
                 <button id="nannyPairBtn" class="nanny-btn nanny-btn-primary">➕ Привязать ПК</button>
                 <button id="nannyDevicesRefresh" class="nanny-btn nanny-btn-secondary">🔄 Обновить</button>
@@ -261,7 +261,7 @@ function renderDevicesList() {
 }
 
 function renderDevice(device) {
-    setHeader('🎓 Учёба');
+    setHeader('🛡 Удаленный контроль');
     const status = deviceStatus(device);
     const paused = Boolean(device.paused) || !device.monitoring_enabled;
     const rows = [];
@@ -304,10 +304,14 @@ function renderDevice(device) {
                 <button id="nannyEventsBtn" class="nanny-btn nanny-btn-secondary">📜 События</button>
                 <button id="nannyRulesBtn" class="nanny-btn nanny-btn-secondary">⚙️ Правила</button>
                 <button id="nannyScheduleBtn" class="nanny-btn nanny-btn-secondary">🗓 Расписание</button>
+                <button id="nannyReportBtn" class="nanny-btn nanny-btn-secondary">📊 Отчёт за день</button>
+                <button id="nannySettingsBtn" class="nanny-btn nanny-btn-secondary">⚙️ Настройки</button>
                 <button id="nannyRefreshBtn" class="nanny-btn nanny-btn-secondary">🔄 Обновить</button>
             </div>
             <div class="nanny-buttons">
+                <button id="nannyRestartBtn" class="nanny-btn nanny-btn-secondary">🔄 Перезапустить агента</button>
                 <button id="nannyDevicesBtn" class="nanny-btn nanny-btn-secondary">📱 Все устройства</button>
+                <button id="nannyDeleteDeviceBtn" class="nanny-btn nanny-btn-danger">🗑 Отвязать ПК</button>
                 <button id="nannyHomeBtn" class="nanny-btn nanny-btn-secondary">⬅️ На главную</button>
             </div>
         </div>`);
@@ -318,8 +322,12 @@ function renderDevice(device) {
     bindClick('nannyEventsBtn', () => Nanny.showEvents(0, false));
     bindClick('nannyRulesBtn', () => Nanny.showRules());
     bindClick('nannyScheduleBtn', () => Nanny.showScheduleList());
+    bindClick('nannyReportBtn', () => Nanny.showReport());
+    bindClick('nannySettingsBtn', () => Nanny.showSettings());
     bindClick('nannyRefreshBtn', () => Nanny.showDevice(device.id, device));
+    bindClick('nannyRestartBtn', (btn) => restartAgent(btn, device));
     bindClick('nannyDevicesBtn', () => Nanny.showDevicesList());
+    bindClick('nannyDeleteDeviceBtn', () => Nanny.showDeleteDeviceConfirm());
     bindClick('nannyHomeBtn', goHome);
 }
 
@@ -349,8 +357,22 @@ async function requestScreenshot(btn, device) {
     });
 }
 
+async function restartAgent(btn, device) {
+    const current = (state.device && state.device.id === device.id) ? state.device : device;
+    if (!current) return;
+    if (!window.confirm(`Перезапустить агента StrictNanny на «${current.name}»?`)) return;
+    await runAction(btn, '⏳ Перезапуск...', async () => {
+        await NannyApi.restartAgent(current.id);
+        if (current.online) {
+            showToast('🔄 Команда перезапуска отправлена');
+        } else {
+            showToast('🔄 ПК не на связи — команда в очереди');
+        }
+    });
+}
+
 function renderPairing(data) {
-    setHeader('🎓 Учёба');
+    setHeader('🛡 Удаленный контроль');
     const hasDevices = state.deviceList.length > 0;
     const ttl = data.ttl_minutes ?? 15;
     const pairingKey = data.key || data.code;
@@ -397,7 +419,7 @@ function renderPairing(data) {
 // ---------- Пауза ----------
 
 function renderPauseMenu() {
-    setHeader('🎓 Учёба');
+    setHeader('🛡 Удаленный контроль');
     const device = state.device;
     if (!device) return Nanny.open();
     const status = deviceStatus(device);
@@ -492,7 +514,7 @@ function renderEventCard(event) {
 }
 
 function renderEvents() {
-    setHeader('🎓 Учёба');
+    setHeader('🛡 Удаленный контроль');
     const device = state.device;
     if (!device) return Nanny.open();
     const { items, total, offset, today } = state.events;
@@ -543,7 +565,7 @@ function renderEvents() {
 // ---------- Правила: список и карточка ----------
 
 function renderRules() {
-    setHeader('🎓 Учёба');
+    setHeader('🛡 Удаленный контроль');
     const device = state.device;
     if (!device) return Nanny.open();
     const rules = state.rules;
@@ -583,7 +605,7 @@ function renderRules() {
 }
 
 function renderRule() {
-    setHeader('🎓 Учёба');
+    setHeader('🛡 Удаленный контроль');
     const device = state.device;
     const rule = state.rule;
     if (!device) return Nanny.open();
@@ -611,6 +633,7 @@ function renderRule() {
                 <button id="nannyRuleToggle" class="nanny-btn nanny-btn-primary">
                     ${rule.enabled ? '⏸ Выключить' : '▶️ Включить'}
                 </button>
+                <button id="nannyRuleEdit" class="nanny-btn nanny-btn-secondary">✏️ Редактировать</button>
                 <button id="nannyRuleSchedule" class="nanny-btn nanny-btn-secondary">🗓 Расписание</button>
                 <button id="nannyRuleDelete" class="nanny-btn nanny-btn-danger">🗑 Удалить</button>
             </div>
@@ -628,6 +651,7 @@ function renderRule() {
         renderRule();
         showToast(data.rule.enabled ? '▶️ Правило включено' : '⏸ Правило выключено');
     }));
+    bindClick('nannyRuleEdit', () => Nanny.showRuleEditor(rule.id));
     bindClick('nannyRuleSchedule', () => Nanny.showScheduleEditor(rule.id));
     bindClick('nannyRuleDelete', () => Nanny.showDeleteConfirm(rule.id));
     bindClick('nannyRuleRefresh', () => Nanny.showRule(rule.id));
@@ -635,7 +659,7 @@ function renderRule() {
 }
 
 function renderDeleteConfirm(rule) {
-    setHeader('🎓 Учёба');
+    setHeader('🛡 Удаленный контроль');
     mount(`
         <div class="nanny-wrap">
             <div class="nanny-card">
@@ -662,7 +686,7 @@ function renderDeleteConfirm(rule) {
 // ---------- Мастер создания правила ----------
 
 function renderWizard() {
-    setHeader('🎓 Учёба');
+    setHeader('🛡 Удаленный контроль');
     const wizard = state.wizard;
     if (!wizard) return Nanny.showRules();
     const draft = wizard.draft;
@@ -963,7 +987,7 @@ function submitWizard(presetKey, btn) {
 // ---------- Расписание ----------
 
 function renderScheduleList() {
-    setHeader('🎓 Учёба');
+    setHeader('🛡 Удаленный контроль');
     const device = state.device;
     if (!device) return Nanny.open();
     const rules = state.rules;
@@ -1002,7 +1026,7 @@ function renderScheduleList() {
 }
 
 function renderScheduleEditor() {
-    setHeader('🎓 Учёба');
+    setHeader('🛡 Удаленный контроль');
     const schedule = state.schedule;
     const device = state.device;
     if (!schedule || !device) return Nanny.open();
@@ -1182,11 +1206,355 @@ function renderScheduleEditor() {
     });
 }
 
+// ---------- Отвязка устройства ----------
+
+function renderDeleteDeviceConfirm() {
+    setHeader('🛡 Удаленный контроль');
+    const device = state.device;
+    if (!device) return Nanny.open();
+    mount(`
+        <div class="nanny-wrap">
+            <div class="nanny-card">
+                <div class="nanny-title">🗑 Отвязать ПК?</div>
+                <div class="nanny-text">«${esc(device.name)}»</div>
+                <div class="nanny-hint">
+                    Будут удалены правила, события и команды этого ПК, а также неиспользованные
+                    ключи привязки. Агент на компьютере перестанет подключаться к серверу.
+                    Действие нельзя отменить — для возврата понадобится новый ключ привязки.
+                </div>
+            </div>
+            <div class="nanny-buttons">
+                <button id="nannyDeviceDeleteYes" class="nanny-btn nanny-btn-danger">✅ Да, отвязать</button>
+                <button id="nannyDeviceDeleteNo" class="nanny-btn nanny-btn-secondary">⬅️ Отмена</button>
+            </div>
+        </div>`);
+    bindClick('nannyDeviceDeleteNo', () => Nanny.showDevice(device.id, device));
+    bindClick('nannyDeviceDeleteYes', (btn) => runAction(btn, '⏳ Отвязка...', async () => {
+        await NannyApi.deleteDevice(device.id);
+        state.navToken += 1;
+        state.device = null;
+        state.rule = null;
+        state.rules = [];
+        state.deviceList = state.deviceList.filter((item) => item.id !== device.id);
+        if (state.deviceList.length) renderDevicesList();
+        else renderEntry();
+        showToast('🗑 Устройство отвязано');
+    }));
+}
+
+// ---------- Отчёт за день ----------
+
+function renderReport() {
+    setHeader('🛡 Удаленный контроль');
+    const device = state.device;
+    const report = state.report;
+    if (!device) return Nanny.open();
+    if (!report) return Nanny.showReport();
+
+    const sev = report.severity_counts || {};
+    const rules = Array.isArray(report.rules) ? report.rules : [];
+    const processes = Array.isArray(report.processes) ? report.processes : [];
+    const domains = Array.isArray(report.domains) ? report.domains : [];
+    const videos = Array.isArray(report.videos) ? report.videos : [];
+
+    const rulesHtml = rules.length
+        ? `<div class="nanny-list">${rules.map((rule) => `
+            <div class="nanny-card">
+                <div class="nanny-event-head">
+                    <div class="nanny-event-title">${esc(rule.name || 'StrictNanny')}</div>
+                    <div class="nanny-event-time">${esc(String(rule.count ?? 0))} соб.</div>
+                </div>
+                <div class="nanny-event-detail">⏱ ${esc(formatDuration(rule.duration_s || 0))}</div>
+            </div>`).join('')}</div>`
+        : '<div class="nanny-hint">За этот день событий нет.</div>';
+
+    const topList = (items, icon) => items.length
+        ? `<div class="nanny-list">${items.map((item) => `
+            <div class="nanny-info-row">
+                <span class="nanny-info-value">${icon} ${esc(item.name)}</span>
+                <span class="nanny-info-label">${esc(String(item.count))}</span>
+            </div>`).join('')}</div>`
+        : '<div class="nanny-hint">Нет данных.</div>';
+
+    mount(`
+        <div class="nanny-wrap">
+            <div class="nanny-section-title">📊 Отчёт за день · ${esc(device.name)}</div>
+            <div class="nanny-card">
+                <label class="nanny-label" for="nannyReportDate">День (МСК)</label>
+                <div class="nanny-grid-2">
+                    <input id="nannyReportDate" class="nanny-input" type="date" value="${esc(report.date || mskToday())}">
+                    <button id="nannyReportApply" class="nanny-btn nanny-btn-secondary">Показать</button>
+                </div>
+            </div>
+            <div class="nanny-card">
+                <div class="nanny-title">Итого</div>
+                ${infoRow('Всего событий', esc(String(report.total_events ?? 0)))}
+                ${infoRow('Тревога', esc(String(sev.alert ?? 0)))}
+                ${infoRow('Предупреждение', esc(String(sev.warn ?? 0)))}
+                ${infoRow('Инфо', esc(String(sev.info ?? 0)))}
+                ${infoRow('Проверка защиты', esc(String(report.tamper_count ?? 0)))}
+                ${Number(report.total_events) > Number(report.aggregated_events)
+                    ? `<div class="nanny-hint">Агрегаты учитывают последние ${esc(String(report.aggregated_events))} событий за день.</div>`
+                    : ''}
+            </div>
+            <div class="nanny-card">
+                <div class="nanny-title">По правилам</div>
+                ${rulesHtml}
+            </div>
+            <div class="nanny-card">
+                <div class="nanny-title">🖥 Программы</div>
+                ${topList(processes, '🖥')}
+            </div>
+            <div class="nanny-card">
+                <div class="nanny-title">🔗 Сайты</div>
+                ${topList(domains, '🔗')}
+            </div>
+            <div class="nanny-card">
+                <div class="nanny-title">🎬 Видео</div>
+                ${topList(videos, '🎬')}
+            </div>
+            <div class="nanny-buttons">
+                <button id="nannyReportRefresh" class="nanny-btn nanny-btn-secondary">🔄 Обновить</button>
+                <button id="nannyReportBack" class="nanny-btn nanny-btn-secondary">⬅️ К устройству</button>
+            </div>
+        </div>`);
+
+    bindClick('nannyReportApply', () => {
+        const value = document.getElementById('nannyReportDate')?.value;
+        if (!value) {
+            showToast('Выберите дату', 'error');
+            return;
+        }
+        Nanny.showReport(value);
+    });
+    bindClick('nannyReportRefresh', () => Nanny.showReport(report.date));
+    bindClick('nannyReportBack', () => Nanny.showDevice(device.id, device));
+}
+
+// ---------- Настройки устройства ----------
+
+function readNumberField(id, label, min, max, integer = false) {
+    const raw = document.getElementById(id)?.value ?? '';
+    const value = Number(String(raw).trim().replace(',', '.'));
+    if (!Number.isFinite(value) || value < min || value > max || (integer && !Number.isInteger(value))) {
+        const range = integer ? `целое от ${min} до ${max}` : `от ${min} до ${max}`;
+        throw new Error(`${label}: нужно ${range}`);
+    }
+    return value;
+}
+
+function renderSettings(settings, configVersion) {
+    setHeader('🛡 Удаленный контроль');
+    const device = state.device;
+    if (!device || !settings) return Nanny.open();
+    const screenshot = settings.screenshot || {};
+    const mode = screenshot.mode || 'window_monitor';
+
+    mount(`
+        <div class="nanny-wrap">
+            <div class="nanny-form-wrap">
+                <div class="nanny-section-title">⚙️ Настройки · ${esc(device.name)}</div>
+                <div class="nanny-hint">Версия конфига: ${esc(String(configVersion ?? device.config_version ?? '—'))}. Изменения применятся на ПК при следующем подключении.</div>
+            </div>
+            <form id="nannySettingsForm" class="nanny-card nanny-form" novalidate>
+                <label class="nanny-label" for="nannySetHotkey">Хоткей вызова агента</label>
+                <input id="nannySetHotkey" class="nanny-input" type="text" maxlength="64"
+                       autocomplete="off" value="${esc(settings.hotkey || '')}">
+                <div class="nanny-hint">Например: <code>ctrl+alt+shift+y</code></div>
+
+                <div class="nanny-divider"></div>
+                <label class="nanny-label" for="nannySetHeartbeat">Интервал heartbeat, сек (5–300)</label>
+                <input id="nannySetHeartbeat" class="nanny-input" type="number" min="5" max="300" step="1"
+                       value="${esc(String(settings.heartbeat_s ?? 30))}">
+
+                <label class="nanny-label" for="nannySetCommandPoll">Опрос команд, сек (1–25)</label>
+                <input id="nannySetCommandPoll" class="nanny-input" type="number" min="1" max="25" step="1"
+                       value="${esc(String(settings.command_poll_s ?? 25))}">
+
+                <label class="nanny-label" for="nannySetConfigPoll">Опрос конфига, сек (5–300)</label>
+                <input id="nannySetConfigPoll" class="nanny-input" type="number" min="5" max="300" step="1"
+                       value="${esc(String(settings.config_poll_s ?? 20))}">
+
+                <label class="nanny-label" for="nannySetIdle">Простой без активности, сек (30–86400)</label>
+                <input id="nannySetIdle" class="nanny-input" type="number" min="30" max="86400" step="1"
+                       value="${esc(String(settings.idle_s ?? 300))}">
+
+                <label class="nanny-label" for="nannySetObserve">Интервал наблюдения, сек (0.25–5)</label>
+                <input id="nannySetObserve" class="nanny-input" type="number" min="0.25" max="5" step="0.05"
+                       value="${esc(String(settings.observe_interval_s ?? 1))}">
+
+                <div class="nanny-divider"></div>
+                <label class="nanny-label" for="nannySetShotMode">Режим скриншотов</label>
+                <select id="nannySetShotMode" class="nanny-input">
+                    <option value="window_monitor"${mode === 'window_monitor' ? ' selected' : ''}>Окно активного приложения</option>
+                    <option value="primary_monitor"${mode === 'primary_monitor' ? ' selected' : ''}>Основной монитор</option>
+                </select>
+
+                <label class="nanny-label" for="nannySetShotWidth">Максимальная ширина снимка, px (100–4000)</label>
+                <input id="nannySetShotWidth" class="nanny-input" type="number" min="100" max="4000" step="1"
+                       value="${esc(String(screenshot.max_width ?? 1280))}">
+
+                <label class="nanny-label" for="nannySetShotQuality">Качество JPEG (20–95)</label>
+                <input id="nannySetShotQuality" class="nanny-input" type="number" min="20" max="95" step="1"
+                       value="${esc(String(screenshot.quality ?? 70))}">
+
+                <div class="nanny-divider"></div>
+                <button id="nannySettingsSave" type="submit" class="nanny-btn nanny-btn-primary">✅ Сохранить настройки</button>
+            </form>
+            <div class="nanny-buttons">
+                <button id="nannySettingsBack" class="nanny-btn nanny-btn-secondary">⬅️ К устройству</button>
+            </div>
+        </div>`);
+
+    const form = document.getElementById('nannySettingsForm');
+    if (form) {
+        form.onsubmit = async (event) => {
+            event.preventDefault();
+            const btn = document.getElementById('nannySettingsSave');
+            await runAction(btn, '⏳ Сохранение...', async () => {
+                const hotkey = (document.getElementById('nannySetHotkey')?.value ?? '').trim();
+                if (!hotkey) throw new Error('Хоткей не должен быть пустым');
+                const payload = {
+                    hotkey,
+                    heartbeat_s: readNumberField('nannySetHeartbeat', 'Heartbeat', 5, 300),
+                    command_poll_s: readNumberField('nannySetCommandPoll', 'Опрос команд', 1, 25),
+                    config_poll_s: readNumberField('nannySetConfigPoll', 'Опрос конфига', 5, 300),
+                    idle_s: readNumberField('nannySetIdle', 'Простой', 30, 86400, true),
+                    observe_interval_s: readNumberField('nannySetObserve', 'Интервал наблюдения', 0.25, 5),
+                    screenshot: {
+                        mode: document.getElementById('nannySetShotMode')?.value || 'window_monitor',
+                        max_width: readNumberField('nannySetShotWidth', 'Ширина снимка', 100, 4000, true),
+                        quality: readNumberField('nannySetShotQuality', 'Качество', 20, 95, true)
+                    }
+                };
+                const data = await NannyApi.updateSettings(device.id, payload);
+                state.navToken += 1;
+                state.settings = data.settings;
+                if (data.device) {
+                    state.device = data.device;
+                    syncDevice(data.device);
+                }
+                renderSettings(data.settings, data.config_version);
+                showToast('✅ Настройки сохранены');
+            });
+        };
+    }
+    bindClick('nannySettingsBack', () => Nanny.showDevice(device.id, device));
+}
+
+// ---------- Полный редактор правила ----------
+
+function parseJsonObject(text, label) {
+    let value;
+    try {
+        value = JSON.parse(text);
+    } catch (error) {
+        throw new Error(`${label}: некорректный JSON (${error.message})`);
+    }
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        throw new Error(`${label}: нужен JSON-объект`);
+    }
+    return value;
+}
+
+function renderRuleEditor(rule) {
+    setHeader('🛡 Удаленный контроль');
+    const device = state.device;
+    if (!device) return Nanny.open();
+    if (!rule) return Nanny.showRules();
+    const severity = SEVERITIES[rule.severity] ? rule.severity : 'info';
+    const matchText = JSON.stringify(rule.match || {}, null, 2);
+    const actionsText = JSON.stringify(rule.actions || {}, null, 2);
+    const sevOptions = Object.entries(SEVERITIES).map(([key, item]) =>
+        `<option value="${key}"${severity === key ? ' selected' : ''}>${item.icon} ${esc(item.label)}</option>`
+    ).join('');
+
+    mount(`
+        <div class="nanny-wrap">
+            <div class="nanny-section-title">✏️ Правило · ${esc(rule.name)}</div>
+            <form id="nannyRuleEditorForm" class="nanny-card nanny-form" novalidate>
+                <label class="nanny-label" for="nannyRuleEditName">Название</label>
+                <input id="nannyRuleEditName" class="nanny-input" type="text" maxlength="100"
+                       autocomplete="off" value="${esc(rule.name || '')}">
+
+                <label class="nanny-checkbox">
+                    <input id="nannyRuleEditEnabled" type="checkbox"${rule.enabled ? ' checked' : ''}>
+                    <span>Правило включено</span>
+                </label>
+
+                <label class="nanny-label" for="nannyRuleEditPriority">Приоритет (0–10000)</label>
+                <input id="nannyRuleEditPriority" class="nanny-input" type="number" min="0" max="10000" step="1"
+                       value="${esc(String(rule.priority ?? 0))}">
+
+                <label class="nanny-label" for="nannyRuleEditSeverity">Важность</label>
+                <select id="nannyRuleEditSeverity" class="nanny-input">${sevOptions}</select>
+
+                <label class="nanny-label" for="nannyRuleEditMatch">Условие match (JSON)</label>
+                <textarea id="nannyRuleEditMatch" class="nanny-input nanny-textarea" rows="7"
+                          spellcheck="false">${esc(matchText)}</textarea>
+                <div class="nanny-hint">Например: <code>{"process":["chrome.exe"]}</code> или
+                    <code>{"any_of":[{"url_host":["youtube.com"]},{"window_title_re":"YouTube"}]}</code></div>
+
+                <label class="nanny-label" for="nannyRuleEditActions">Действия actions (JSON)</label>
+                <textarea id="nannyRuleEditActions" class="nanny-input nanny-textarea" rows="7"
+                          spellcheck="false">${esc(actionsText)}</textarea>
+                <div class="nanny-hint">Поля: <code>notify</code>, <code>screenshot</code>,
+                    <code>cooldown_s</code>, <code>aggregate_s</code>.</div>
+
+                <div class="nanny-divider"></div>
+                <button id="nannyRuleEditSave" type="submit" class="nanny-btn nanny-btn-primary">✅ Сохранить правило</button>
+            </form>
+            <div class="nanny-buttons">
+                <button id="nannyRuleEditSchedule" class="nanny-btn nanny-btn-secondary">🗓 Расписание</button>
+                <button id="nannyRuleEditBack" class="nanny-btn nanny-btn-secondary">⬅️ К правилу</button>
+            </div>
+        </div>`);
+
+    const form = document.getElementById('nannyRuleEditorForm');
+    if (form) {
+        form.onsubmit = async (event) => {
+            event.preventDefault();
+            const btn = document.getElementById('nannyRuleEditSave');
+            await runAction(btn, '⏳ Сохранение...', async () => {
+                const name = validateRuleName(document.getElementById('nannyRuleEditName')?.value ?? '');
+                const priority = readNumberField('nannyRuleEditPriority', 'Приоритет', 0, 10000, true);
+                const enabled = Boolean(document.getElementById('nannyRuleEditEnabled')?.checked);
+                const sev = document.getElementById('nannyRuleEditSeverity')?.value || 'info';
+                if (!SEVERITIES[sev]) throw new Error('Выберите важность правила');
+                const match = parseJsonObject(
+                    document.getElementById('nannyRuleEditMatch')?.value ?? '',
+                    'Условие match'
+                );
+                if (!Object.keys(match).length) throw new Error('Условие match не должно быть пустым');
+                const actions = parseJsonObject(
+                    document.getElementById('nannyRuleEditActions')?.value ?? '',
+                    'Действия actions'
+                );
+                const data = await NannyApi.updateRule(device.id, rule.id, {
+                    name,
+                    enabled,
+                    priority,
+                    severity: sev,
+                    match,
+                    actions
+                });
+                state.navToken += 1;
+                state.rule = data.rule;
+                upsertRule(data.rule);
+                renderRule();
+                showToast('✅ Правило сохранено');
+            });
+        };
+    }
+    bindClick('nannyRuleEditSchedule', () => Nanny.showScheduleEditor(rule.id));
+    bindClick('nannyRuleEditBack', () => Nanny.showRule(rule.id));
+}
+
 // ---------- Публичные методы ----------
 
 export const Nanny = {
     async open() {
-        setHeader('🎓 Учёба');
+        setHeader('🛡 Удаленный контроль');
         state.wizard = null;
         state.schedule = null;
         if (window.currentUser && !window.currentUser.is_boss) {
@@ -1194,7 +1562,7 @@ export const Nanny = {
                 <div class="nanny-wrap">
                     <div class="nanny-card">
                         <div class="nanny-title">⛔ Доступ только для боссов</div>
-                        <div class="nanny-text">Раздел «Учёба» доступен только родителям-боссам.</div>
+                        <div class="nanny-text">Раздел «Удаленный контроль» доступен только родителям-боссам.</div>
                     </div>
                     <div class="nanny-buttons">
                         <button id="nannyHomeBtn" class="nanny-btn nanny-btn-secondary">⬅️ На главную</button>
@@ -1226,7 +1594,7 @@ export const Nanny = {
     },
 
     async showDevicesList() {
-        setHeader('🎓 Учёба');
+        setHeader('🛡 Удаленный контроль');
         const token = ++state.navToken;
         if (!state.deviceList.length) mount(loadingCard('Загрузка устройств...'));
         else renderDevicesList();
@@ -1242,7 +1610,7 @@ export const Nanny = {
     },
 
     async showDevice(deviceId, cached = null) {
-        setHeader('🎓 Учёба');
+        setHeader('🛡 Удаленный контроль');
         const token = ++state.navToken;
         const initial = cached
             || (state.device && state.device.id === deviceId ? state.device : null)
@@ -1268,7 +1636,7 @@ export const Nanny = {
     },
 
     async showPairing() {
-        setHeader('🎓 Учёба');
+        setHeader('🛡 Удаленный контроль');
         const token = ++state.navToken;
         mount(loadingCard('Генерация кода...'));
         try {
@@ -1281,13 +1649,85 @@ export const Nanny = {
         }
     },
 
+    async showDeleteDeviceConfirm() {
+        if (!state.device) return Nanny.open();
+        state.navToken += 1;
+        renderDeleteDeviceConfirm();
+    },
+
+    async showReport(date = null) {
+        setHeader('🛡 Удаленный контроль');
+        const device = state.device;
+        if (!device) return Nanny.open();
+        const token = ++state.navToken;
+        mount(loadingCard('Загрузка отчёта...'));
+        try {
+            const data = await NannyApi.getReport(device.id, date || mskToday());
+            if (token !== state.navToken) return;
+            state.report = data.report;
+            renderReport();
+        } catch (error) {
+            if (token !== state.navToken) return;
+            renderError(error.message, () => Nanny.showReport(date));
+        }
+    },
+
+    async showSettings() {
+        setHeader('🛡 Удаленный контроль');
+        const device = state.device;
+        if (!device) return Nanny.open();
+        const token = ++state.navToken;
+        mount(loadingCard('Загрузка настроек...'));
+        try {
+            const data = await NannyApi.getSettings(device.id);
+            if (token !== state.navToken) return;
+            state.settings = data.settings;
+            renderSettings(data.settings, data.config_version);
+        } catch (error) {
+            if (token !== state.navToken) return;
+            renderError(error.message, () => Nanny.showSettings());
+        }
+    },
+
+    async showRuleEditor(ruleId) {
+        setHeader('🛡 Удаленный контроль');
+        const device = state.device;
+        if (!device) return Nanny.open();
+        const token = ++state.navToken;
+        const cached = state.rules.find((item) => item.id === ruleId)
+            || (state.rule && state.rule.id === ruleId ? state.rule : null);
+        if (cached) {
+            state.rule = cached;
+            renderRuleEditor(cached);
+        } else {
+            mount(loadingCard('Загрузка правила...'));
+        }
+        try {
+            const data = await NannyApi.listRules(device.id);
+            if (token !== state.navToken) return;
+            state.rules = data.rules || [];
+            const fresh = state.rules.find((item) => item.id === ruleId);
+            if (!fresh) {
+                showToast('Правило не найдено', 'error');
+                Nanny.showRules();
+                return;
+            }
+            state.rule = fresh;
+            renderRuleEditor(fresh);
+        } catch (error) {
+            if (token !== state.navToken) return;
+            if (cached) showToast(`❌ ${error.message || 'Не удалось обновить правило'}`, 'error');
+            else renderError(error.message, () => Nanny.showRuleEditor(ruleId));
+        }
+    },
+
     showPauseMenu() {
         state.navToken += 1;
         renderPauseMenu();
     },
 
     async showEvents(offset = 0, today = false) {
-        setHeader('🎓 Учёба');
+        setHeader('🛡 Удаленный контроль');
         const device = state.device;
         if (!device) return Nanny.open();
         const token = ++state.navToken;
@@ -1321,7 +1761,7 @@ export const Nanny = {
     },
 
     async showRules() {
-        setHeader('🎓 Учёба');
+        setHeader('🛡 Удаленный контроль');
         const device = state.device;
         if (!device) return Nanny.open();
         const token = ++state.navToken;
@@ -1338,7 +1778,7 @@ export const Nanny = {
     },
 
     async showRule(ruleId) {
-        setHeader('🎓 Учёба');
+        setHeader('🛡 Удаленный контроль');
         const device = state.device;
         if (!device) return Nanny.open();
         const token = ++state.navToken;
@@ -1370,7 +1810,7 @@ export const Nanny = {
     },
 
     async showDeleteConfirm(ruleId) {
-        setHeader('🎓 Учёба');
+        setHeader('🛡 Удаленный контроль');
         const token = ++state.navToken;
         let rule = state.rules.find((item) => item.id === ruleId)
             || (state.rule && state.rule.id === ruleId ? state.rule : null);
@@ -1417,7 +1857,7 @@ export const Nanny = {
     },
 
     async showScheduleList() {
-        setHeader('🎓 Учёба');
+        setHeader('🛡 Удаленный контроль');
         const device = state.device;
         if (!device) return Nanny.open();
         const token = ++state.navToken;
@@ -1434,7 +1874,7 @@ export const Nanny = {
     },
 
     async showScheduleEditor(ruleId) {
-        setHeader('🎓 Учёба');
+        setHeader('🛡 Удаленный контроль');
         const device = state.device;
         if (!device) return Nanny.open();
         const token = ++state.navToken;

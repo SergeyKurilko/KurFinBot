@@ -48,8 +48,8 @@ function renderMainMenu() {
             <button id="employeesList" class="main-button">Получатели</button>
             <button id="cashAccountsList" class="main-button">Все счета</button>
             <button id="TotalBalance" class="main-button">Общий баланс</button>
-            <button id="nannyButton" class="main-button">🎓 Учёба</button>
             <button id="supervisionButton" class="main-button">🆘 Нужен присмотр</button>
+            <button id="nannyButton" class="main-button">🛡 Удаленный контроль</button>
         `;
         document.getElementById("employeesList").onclick =
             Employees.getAllEmployees.bind(Employees);

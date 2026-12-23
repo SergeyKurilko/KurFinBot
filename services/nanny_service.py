@@ -8,7 +8,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import update
+from sqlalchemy import delete, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,6 +32,9 @@ DEVICE_TOKEN_PREFIX = "sn_"
 HEARTBEAT_ONLINE_SECONDS = 90
 OFFLINE_ALERT_SECONDS = 300
 OFFLINE_ALERT_COOLDOWN_SECONDS = 1800
+CLOCK_SKEW_ALERT_SECONDS = 300.0
+CLOCK_SKEW_ALERT_COOLDOWN_SECONDS = 1800
+COMMAND_REDELIVERY_SECONDS = 120.0
 
 DEFAULT_HOTKEY = "ctrl+alt+shift+y"
 ALLOWED_DEVICE_STATUSES = {"watching", "paused", "idle", "error"}
@@ -59,6 +62,8 @@ def default_settings() -> dict[str, Any]:
         "heartbeat_s": 30,
         "command_poll_s": 25,
         "config_poll_s": 20,
+        "idle_s": 300,
+        "observe_interval_s": 1.0,
         "screenshot": {"mode": "window_monitor", "max_width": 1280, "quality": 70},
     }
 
@@ -261,6 +266,7 @@ class NannyService:
         current_process: str | None = None,
         agent_version: str | None = None,
         client_config_version: int | None = None,
+        clock_skew_s: float | None = None,
         now: datetime | None = None,
     ) -> dict[str, Any]:
         """Отмечает агента живым. Возвращает служебные поля для ответа API."""
@@ -277,8 +283,34 @@ class NannyService:
         if agent_version:
             device.agent_version = agent_version[:32]
         device.offline_alerted_at = None
+
+        clock_skew_event: NannyEvent | None = None
+        if clock_skew_s is not None:
+            try:
+                skew = float(clock_skew_s)
+            except (TypeError, ValueError):
+                skew = None
+            if (
+                skew is not None
+                and skew == skew
+                and abs(skew) > CLOCK_SKEW_ALERT_SECONDS
+            ):
+                since = now - timedelta(
+                    seconds=CLOCK_SKEW_ALERT_COOLDOWN_SECONDS
+                )
+                recent = await self.repo.get_recent_clock_skew_event(
+                    device.id, since
+                )
+                if recent is None:
+                    clock_skew_event = self._build_clock_skew_event(
+                        device, skew, now
+                    )
+                    self.session.add(clock_skew_event)
+
         pending = await self.repo.count_pending_commands(device.id)
         await self.session.commit()
+        if clock_skew_event is not None:
+            await self.session.refresh(clock_skew_event)
 
         return {
             "server_time": now.isoformat(),
@@ -286,7 +318,35 @@ class NannyService:
             "config_changed": client_config_version != device.config_version,
             "pending_commands": pending,
             "was_offline": was_offline,
+            "clock_skew_event": clock_skew_event,
         }
+
+    @staticmethod
+    def _build_clock_skew_event(
+        device: NannyDevice, skew: float, now: datetime
+    ) -> NannyEvent:
+        ts_utc = (
+            now.replace(tzinfo=MOSCOW_TZ)
+            .astimezone(timezone.utc)
+            .replace(tzinfo=None)
+        )
+        return NannyEvent(
+            uid=f"clockskew-{device.id}-{secrets.token_hex(8)}",
+            device_id=device.id,
+            rule_id=None,
+            rule_name=None,
+            kind="tamper",
+            ts_utc=ts_utc,
+            ts_msk=now,
+            process="clock_skew",
+            window_title=f"Дрейф часов: {skew:+.0f} с",
+            duration_s=abs(skew),
+            severity="alert",
+            notify=True,
+            notified=False,
+            photo_sent=False,
+            created_at=now,
+        )
 
     async def pause_device(
         self, device: NannyDevice, minutes: int | None, now: datetime | None = None
@@ -310,13 +370,79 @@ class NannyService:
         await self.bump_config_version(device, now)
         return device
 
+    async def delete_device(
+        self, device: NannyDevice, owner_user_id: int, now: datetime | None = None
+    ) -> None:
+        """Отвязывает ПК: удаляет правила, события, команды и активные коды привязки."""
+        await self.get_device_for_owner(owner_user_id, device.id)
+        await self.session.execute(
+            delete(NannyEvent).where(NannyEvent.device_id == device.id)
+        )
+        await self.session.execute(
+            delete(NannyCommand).where(NannyCommand.device_id == device.id)
+        )
+        await self.session.execute(
+            delete(NannyRule).where(NannyRule.device_id == device.id)
+        )
+        await self.session.execute(
+            delete(NannyPairing).where(
+                NannyPairing.owner_user_id == owner_user_id,
+                NannyPairing.used_at.is_(None),
+            )
+        )
+        await self.session.execute(
+            delete(NannyDevice).where(NannyDevice.id == device.id)
+        )
+        await self.session.commit()
+
+    # ---------- Настройки ----------
+
+    async def update_device_settings(
+        self,
+        device: NannyDevice,
+        data: dict[str, Any],
+        now: datetime | None = None,
+    ) -> dict[str, Any]:
+        """Обновляет settings_json (частично), двигает версию конфига и шлёт reload_config."""
+        current = self.get_effective_settings(device)
+        changed = False
+        for key, value in (data or {}).items():
+            if value is None:
+                continue
+            if key == "screenshot":
+                if not isinstance(value, dict):
+                    continue
+                screenshot = dict(current.get("screenshot") or {})
+                for ss_key, ss_value in value.items():
+                    if ss_value is None:
+                        continue
+                    if ss_key in screenshot and screenshot[ss_key] != ss_value:
+                        screenshot[ss_key] = ss_value
+                        changed = True
+                current["screenshot"] = screenshot
+            elif key in current:
+                if current[key] != value:
+                    current[key] = value
+                    changed = True
+        if changed:
+            device.settings_json = _dumps(current)
+            await self.bump_config_version(device, now)
+        return current
+
     # ---------- Конфиг ----------
 
     def get_effective_settings(self, device: NannyDevice) -> dict[str, Any]:
         settings = default_settings()
         stored = _loads(device.settings_json, {})
-        for key, value in stored.items():
-            settings[key] = value
+        for key in settings:
+            if key == "screenshot":
+                raw_screenshot = stored.get("screenshot")
+                if isinstance(raw_screenshot, dict):
+                    for ss_key in settings["screenshot"]:
+                        if ss_key in raw_screenshot:
+                            settings["screenshot"][ss_key] = raw_screenshot[ss_key]
+            elif key in stored:
+                settings[key] = stored[key]
         return settings
 
     async def build_config(self, device: NannyDevice) -> dict[str, Any]:
@@ -463,11 +589,22 @@ class NannyService:
         after_id: int = 0,
         limit: int = 20,
         now: datetime | None = None,
+        redelivery_after_s: float = COMMAND_REDELIVERY_SECONDS,
     ) -> list[NannyCommand]:
-        """Выдаёт агенту новые команды и помечает их доставленными."""
+        """Выдаёт новые команды и переотдаёт зависшие delivered без ack.
+
+        Переотдача учитывает курсор ``after_id`` агента: команда с id <= after_id
+        уже обработана (курсор обновляется атомарно вместе с локальным ack), её
+        повторно не отправляем. Зависшие delivered старше порога с id > after_id
+        отправляются повторно и помечаются delivered заново.
+        """
         now = now or now_msk()
-        commands = await self.repo.list_pending_commands(
-            device_id, after_id=after_id, limit=limit
+        cutoff = now - timedelta(seconds=max(0.0, float(redelivery_after_s)))
+        commands = await self.repo.list_commands_for_delivery(
+            device_id,
+            after_id=after_id,
+            limit=limit,
+            redeliver_before=cutoff,
         )
         if commands:
             for command in commands:
@@ -624,6 +761,83 @@ class NannyService:
             severity=severity,
         )
         return items, total
+
+    async def build_daily_report(
+        self,
+        device: NannyDevice,
+        day: datetime | None = None,
+        *,
+        limit: int = 5000,
+    ) -> dict[str, Any]:
+        """Агрегаты по событиям за день МСК (без скриншотов и содержимого событий)."""
+        day = day or now_msk()
+        day_start = day.replace(hour=0, minute=0, second=0, microsecond=0)
+        day_end = day_start + timedelta(days=1)
+        events, total = await self.list_events(
+            device.id,
+            date_from=day_start,
+            date_to=day_end,
+            limit=limit,
+            offset=0,
+        )
+        severity_counts = {"info": 0, "warn": 0, "alert": 0}
+        rule_stats: dict[tuple[int | None, str], dict[str, Any]] = {}
+        process_counts: dict[str, int] = {}
+        domain_counts: dict[str, int] = {}
+        video_counts: dict[str, int] = {}
+        tamper_count = 0
+        for event in events:
+            sev = event.severity if event.severity in severity_counts else "info"
+            severity_counts[sev] += 1
+            if event.kind == "tamper":
+                tamper_count += 1
+            if event.rule_name:
+                title = event.rule_name
+            elif event.kind == "tamper":
+                title = "Проверка защиты"
+            elif event.kind == "screenshot":
+                title = "Снимок экрана по запросу"
+            else:
+                title = "StrictNanny"
+            key = (event.rule_id, title)
+            stat = rule_stats.setdefault(
+                key,
+                {
+                    "rule_id": event.rule_id,
+                    "name": title,
+                    "count": 0,
+                    "duration_s": 0.0,
+                },
+            )
+            stat["count"] += 1
+            if event.duration_s:
+                stat["duration_s"] += float(event.duration_s)
+            if event.process:
+                process_counts[event.process] = process_counts.get(event.process, 0) + 1
+            if event.domain:
+                domain_counts[event.domain] = domain_counts.get(event.domain, 0) + 1
+            if event.video_title:
+                video_counts[event.video_title] = video_counts.get(event.video_title, 0) + 1
+
+        def _top(counts: dict[str, int], limit_n: int = 10) -> list[dict[str, Any]]:
+            ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0].lower()))
+            return [{"name": name, "count": count} for name, count in ordered[:limit_n]]
+
+        rules = sorted(
+            rule_stats.values(),
+            key=lambda item: (-item["count"], -item["duration_s"], item["name"].lower()),
+        )
+        return {
+            "date": day_start.strftime("%Y-%m-%d"),
+            "total_events": total,
+            "aggregated_events": len(events),
+            "severity_counts": severity_counts,
+            "tamper_count": tamper_count,
+            "rules": rules[:10],
+            "processes": _top(process_counts),
+            "domains": _top(domain_counts),
+            "videos": _top(video_counts, limit_n=5),
+        }
 
     # ---------- Оффлайн-контроль ----------
 

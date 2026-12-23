@@ -382,7 +382,7 @@ button:disabled {
 }
 
 
-/* ================= StrictNanny (🎓 Учёба) ================= */
+/* ================= StrictNanny (Удаленный контроль) ================= */
 
 .nanny-wrap {
     display: flex;
@@ -775,6 +775,35 @@ button:disabled {
 .nanny-input:focus {
     outline: none;
     border-color: var(--tg-theme-button-color, #2481cc);
+}
+
+.nanny-textarea {
+    min-height: 120px;
+    resize: vertical;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    line-height: 1.4;
+    white-space: pre;
+}
+
+select.nanny-input {
+    appearance: auto;
+    font-size: 14px;
+}
+
+.nanny-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    line-height: 1.35;
+    cursor: pointer;
+}
+
+.nanny-checkbox input {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
 }
 
 .nanny-error {

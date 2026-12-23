@@ -15,7 +15,7 @@ DB_PATH = PROJECT_ROOT / "kurfinbot.db"
 # Создаем URL для БД
 DATABASE_URL = f"sqlite+aiosqlite:///{DB_PATH}"
 
-engine = create_async_engine(DATABASE_URL, echo=True)
+engine = create_async_engine(DATABASE_URL, echo=False)
 async_session_factory = async_sessionmaker(
     engine,
     expire_on_commit=False,

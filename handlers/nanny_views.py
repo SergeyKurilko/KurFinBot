@@ -619,7 +619,7 @@ def build_daily_digest_text(
     now = now or now_msk()
     icon, status_text = device_status(device, now)
     title = (
-        f"📊 <b>Учёба за {day.strftime('%d.%m.%Y')}</b>\n"
+        f"📊 <b>Удаленный контроль за {day.strftime('%d.%m.%Y')}</b>\n"
         f"💻 {esc(device.name)} · {icon} {esc(status_text)}"
     )
     if not events:

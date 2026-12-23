@@ -1,5 +1,5 @@
 """Доступ к данным StrictNanny (nanny_* таблицы)."""
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.nanny_models import (
@@ -64,6 +64,23 @@ class NannyRepository:
         result = await self.session.execute(
             select(NannyEvent).where(NannyEvent.uid == uid)
         )
+        return result.scalar_one_or_none()
+
+    async def get_recent_clock_skew_event(
+        self, device_id: int, since
+    ) -> NannyEvent | None:
+        stmt = (
+            select(NannyEvent)
+            .where(
+                NannyEvent.device_id == device_id,
+                NannyEvent.kind == "tamper",
+                NannyEvent.process == "clock_skew",
+                NannyEvent.created_at >= since,
+            )
+            .order_by(NannyEvent.created_at.desc(), NannyEvent.id.desc())
+            .limit(1)
+        )
+        result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
     @staticmethod
@@ -154,6 +171,37 @@ class NannyRepository:
                 NannyCommand.device_id == device_id,
                 NannyCommand.status == "pending",
                 NannyCommand.id > after_id,
+            )
+            .order_by(NannyCommand.id)
+            .limit(limit)
+        )
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
+    async def list_commands_for_delivery(
+        self,
+        device_id: int,
+        after_id: int = 0,
+        limit: int = 20,
+        redeliver_before=None,
+    ) -> list[NannyCommand]:
+        """Новые pending-команды и зависшие delivered без ack старше порога."""
+        status_filter = NannyCommand.status == "pending"
+        if redeliver_before is not None:
+            status_filter = or_(
+                status_filter,
+                and_(
+                    NannyCommand.status == "delivered",
+                    NannyCommand.delivered_at.is_not(None),
+                    NannyCommand.delivered_at <= redeliver_before,
+                ),
+            )
+        stmt = (
+            select(NannyCommand)
+            .where(
+                NannyCommand.device_id == device_id,
+                NannyCommand.id > after_id,
+                status_filter,
             )
             .order_by(NannyCommand.id)
             .limit(limit)

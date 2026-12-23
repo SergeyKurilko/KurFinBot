@@ -145,8 +145,10 @@ async def heartbeat(
         current_process=payload.current_process,
         agent_version=payload.agent_version,
         client_config_version=payload.config_version,
+        clock_skew_s=payload.clock_skew_s,
     )
     was_offline = result.pop("was_offline", False)
+    clock_skew_event = result.pop("clock_skew_event", None)
 
     if was_offline:
         try:
@@ -158,6 +160,36 @@ async def heartbeat(
             )
         except RuntimeError:
             logger.warning("Не удалось поставить уведомление о возврате в очередь")
+
+    result["clock_skew_event_id"] = (
+        clock_skew_event.id if clock_skew_event is not None else None
+    )
+    if clock_skew_event is not None and clock_skew_event.notify:
+        try:
+            future = notifier.submit(
+                DeliveryJob(
+                    chat_id=device.owner_user_id,
+                    text=format_event_caption(device.name, clock_skew_event),
+                    event_id=clock_skew_event.id,
+                )
+            )
+        except RuntimeError:
+            future = None
+            logger.warning(
+                "Нотификатор остановлен, событие %s не отправлено",
+                clock_skew_event.id,
+            )
+        if future is not None:
+            try:
+                await asyncio.wait_for(
+                    asyncio.shield(future), timeout=NOTIFY_WAIT_SECONDS
+                )
+            except asyncio.TimeoutError:
+                logger.warning(
+                    "Доставка события %s в Telegram не уложилась в %s с",
+                    clock_skew_event.id,
+                    NOTIFY_WAIT_SECONDS,
+                )
 
     result["status"] = "ok"
     return result

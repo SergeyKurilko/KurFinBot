@@ -73,6 +73,34 @@ export const NannyApi = {
         });
     },
 
+    restartAgent(deviceId) {
+        return apiRequest(`${API_BASE}/devices/${deviceId}/restart-agent`, {
+            method: 'POST'
+        });
+    },
+
+    deleteDevice(deviceId) {
+        return apiRequest(`${API_BASE}/devices/${deviceId}`, {
+            method: 'DELETE'
+        });
+    },
+
+    getSettings(deviceId) {
+        return apiRequest(`${API_BASE}/devices/${deviceId}/settings`);
+    },
+
+    updateSettings(deviceId, settings) {
+        return apiRequest(`${API_BASE}/devices/${deviceId}/settings`, {
+            method: 'PUT',
+            body: JSON.stringify(settings)
+        });
+    },
+
+    getReport(deviceId, date = null) {
+        const query = date ? `?date=${encodeURIComponent(date)}` : '';
+        return apiRequest(`${API_BASE}/devices/${deviceId}/report${query}`);
+    },
+
     listRules(deviceId) {
         return apiRequest(`${API_BASE}/devices/${deviceId}/rules`);
     },

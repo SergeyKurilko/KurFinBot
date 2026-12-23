@@ -40,6 +40,7 @@ from services.nanny_notifier import (
 from services.nanny_service import (
     COMMAND_RELOAD_CONFIG,
     COMMAND_SCREENSHOT_NOW,
+    NannyNotFoundError,
     NannyPairingError,
     NannyService,
 )
@@ -334,6 +335,161 @@ class NannyServiceTests(_BaseNannyTest):
             db_device.last_seen_at = now - timedelta(hours=1)
             await session.commit()
             self.assertEqual(await service.collect_offline_alerts(now), [])
+
+
+    async def test_settings_update_and_delete_device_cascade(self):
+        device, token = await self._pair(hostname="SON-PC")
+        now = now_msk()
+        async with self.factory() as session:
+            service = NannyService(session)
+            db_device = await session.get(NannyDevice, device.id)
+            self.assertEqual(
+                service.get_effective_settings(db_device),
+                {
+                    "hotkey": "ctrl+alt+shift+y",
+                    "heartbeat_s": 30,
+                    "command_poll_s": 25,
+                    "config_poll_s": 20,
+                    "idle_s": 300,
+                    "observe_interval_s": 1.0,
+                    "screenshot": {
+                        "mode": "window_monitor",
+                        "max_width": 1280,
+                        "quality": 70,
+                    },
+                },
+            )
+
+            settings = await service.update_device_settings(
+                db_device,
+                {
+                    "hotkey": "ctrl+alt+shift+y",
+                    "heartbeat_s": 45,
+                    "screenshot": {"quality": 85, "mode": "primary_monitor"},
+                },
+                now=now,
+            )
+            self.assertEqual(settings["heartbeat_s"], 45)
+            self.assertEqual(settings["screenshot"]["quality"], 85)
+            self.assertEqual(settings["screenshot"]["mode"], "primary_monitor")
+            self.assertEqual(settings["screenshot"]["max_width"], 1280)
+            self.assertEqual(db_device.config_version, 2)
+            commands = await service.take_pending_commands(db_device.id, now=now)
+            self.assertEqual([c.type for c in commands], [COMMAND_RELOAD_CONFIG])
+
+            # повтор с теми же значениями не двигает версию
+            await service.update_device_settings(
+                db_device, {"heartbeat_s": 45}, now=now
+            )
+            self.assertEqual(db_device.config_version, 2)
+
+            rule = await service.create_rule(
+                db_device, {"name": "Правило", "match": {"process": ["chrome.exe"]}}
+            )
+            await service.record_event(db_device, make_event_in(rule_id=rule.id))
+            await service.enqueue_command(db_device, COMMAND_SCREENSHOT_NOW)
+            unused_code, _ = await service.create_pairing_code(PARENT_ID, now=now)
+            self.assertEqual(db_device.config_version, 3)
+
+            await service.delete_device(db_device, PARENT_ID)
+            self.assertIsNone(await session.get(NannyDevice, device.id))
+            self.assertIsNone(await session.get(type(rule), rule.id))
+            self.assertIsNone(await service.repo.get_pairing_by_code(unused_code))
+            self.assertIsNone(await service.authenticate_device(token))
+            self.assertEqual(await service.list_rules(device.id), [])
+            self.assertEqual(await service.repo.list_events(device.id), [])
+            self.assertEqual(await service.repo.count_pending_commands(device.id), 0)
+
+            # чужой владелец не может удалить устройство
+            with self.assertRaises(NannyNotFoundError):
+                await service.delete_device(db_device, 999)
+
+    async def test_command_redelivery_without_ack_respects_after_id(self):
+        device, _ = await self._pair()
+        now = now_msk()
+        async with self.factory() as session:
+            service = NannyService(session)
+            device = await session.get(NannyDevice, device.id)
+            command = await service.enqueue_command(
+                device, COMMAND_SCREENSHOT_NOW, now=now
+            )
+            first = await service.take_pending_commands(device.id, now=now)
+            self.assertEqual([c.id for c in first], [command.id])
+            self.assertEqual(first[0].status, "delivered")
+
+            # без ack до истечения порога повторно не выдаётся
+            self.assertEqual(
+                await service.take_pending_commands(
+                    device.id, now=now + timedelta(seconds=119)
+                ),
+                [],
+            )
+            # после порога и с курсором < id — переотдаётся
+            second = await service.take_pending_commands(
+                device.id, after_id=0, now=now + timedelta(seconds=121)
+            )
+            self.assertEqual([c.id for c in second], [command.id])
+            self.assertEqual(second[0].status, "delivered")
+            # если агент уже сдвинул курсор past command.id — не переотдаём
+            self.assertEqual(
+                await service.take_pending_commands(
+                    device.id,
+                    after_id=command.id,
+                    now=now + timedelta(seconds=500),
+                ),
+                [],
+            )
+            # после ack команда тоже не переотдаётся
+            await service.ack_command(device, command.id, "done", {"ok": True})
+            self.assertEqual(
+                await service.take_pending_commands(
+                    device.id, after_id=0, now=now + timedelta(seconds=500)
+                ),
+                [],
+            )
+
+    async def test_heartbeat_clock_skew_creates_tamper_with_cooldown(self):
+        device, _ = await self._pair()
+        now = now_msk()
+        async with self.factory() as session:
+            service = NannyService(session)
+            device = await session.get(NannyDevice, device.id)
+            hb = await service.heartbeat(
+                device, status="watching", clock_skew_s=600, now=now
+            )
+            event = hb["clock_skew_event"]
+            self.assertIsNotNone(event)
+            self.assertEqual(event.kind, "tamper")
+            self.assertEqual(event.process, "clock_skew")
+            self.assertEqual(event.severity, "alert")
+            self.assertTrue(event.notify)
+            self.assertEqual(event.duration_s, 600)
+            self.assertIn("Дрейф часов", event.window_title)
+
+            # в пределах cooldown новое событие не создаётся
+            hb = await service.heartbeat(
+                device,
+                status="watching",
+                clock_skew_s=-400,
+                now=now + timedelta(minutes=5),
+            )
+            self.assertIsNone(hb["clock_skew_event"])
+            # малый дрейф тоже игнорируется
+            hb = await service.heartbeat(
+                device,
+                status="watching",
+                clock_skew_s=120,
+                now=now + timedelta(hours=1),
+            )
+            self.assertIsNone(hb["clock_skew_event"])
+            # после cooldown — снова событие
+            hb = await service.heartbeat(
+                device,
+                status="watching",
+                clock_skew_s=900,
+                now=now + timedelta(minutes=31),
+            )
+            self.assertIsNotNone(hb["clock_skew_event"])
 
 
 class NannyNotifierTests(_BaseNannyTest):
@@ -942,6 +1098,178 @@ class NannyApiTests(_BaseNannyTest):
         decoded = decode_pairing_key(payload["key"])
         self.assertEqual(decoded.code, payload["code"])
         self.assertEqual(decoded.url, expected_url)
+
+    async def test_admin_settings_report_delete_and_restart(self):
+        device_id, token = await self._pair_via_api()
+        headers = {"Authorization": f"Bearer {token}"}
+
+        response = await self.client.get(
+            f"/api/nanny/admin/devices/{device_id}/settings"
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        settings = response.json()["settings"]
+        self.assertEqual(settings["hotkey"], "ctrl+alt+shift+y")
+        self.assertEqual(settings["screenshot"]["mode"], "window_monitor")
+
+        response = await self.client.put(
+            f"/api/nanny/admin/devices/{device_id}/settings",
+            json={
+                "hotkey": "Shift+Ctrl+Y",
+                "heartbeat_s": 45,
+                "screenshot": {"quality": 85, "mode": "primary_monitor"},
+            },
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        payload = response.json()
+        self.assertEqual(payload["settings"]["hotkey"], "ctrl+shift+y")
+        self.assertEqual(payload["settings"]["heartbeat_s"], 45)
+        self.assertEqual(payload["settings"]["screenshot"]["quality"], 85)
+        self.assertEqual(payload["device"]["config_version"], 2)
+
+        response = await self.client.get(
+            "/api/nanny/agent/config", params={"version": 0}, headers=headers
+        )
+        config = response.json()
+        self.assertEqual(config["settings"]["hotkey"], "ctrl+shift+y")
+        self.assertEqual(config["settings"]["screenshot"]["mode"], "primary_monitor")
+        commands = await self.client.get(
+            "/api/nanny/agent/commands",
+            params={"after_id": 0, "wait": 0},
+            headers=headers,
+        )
+        self.assertEqual([c["type"] for c in commands.json()["commands"]], ["reload_config"])
+
+        # некорректный хоткей / качество — 422
+        self.assertEqual(
+            (
+                await self.client.put(
+                    f"/api/nanny/admin/devices/{device_id}/settings",
+                    json={"hotkey": "y"},
+                )
+            ).status_code,
+            422,
+        )
+        self.assertEqual(
+            (
+                await self.client.put(
+                    f"/api/nanny/admin/devices/{device_id}/settings",
+                    json={"screenshot": {"quality": 5}},
+                )
+            ).status_code,
+            422,
+        )
+
+        response = await self.client.post(
+            f"/api/nanny/admin/devices/{device_id}/restart-agent"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("command_id", response.json())
+
+        # события за два дня и отчёт за один
+        for day, kind, severity in (
+            ("2026-12-21", "event", "warn"),
+            ("2026-12-21", "tamper", "alert"),
+            ("2026-12-22", "event", "info"),
+        ):
+            event = {
+                "uid": uuid.uuid4().hex,
+                "ts": f"{day}T15:42:10Z",
+                "kind": kind,
+                "process": "chrome.exe",
+                "domain": "youtube.com",
+                "video_title": "Урок",
+                "duration_s": 30,
+                "severity": severity,
+                "notify": False,
+            }
+            self.assertEqual((await self._report(token, event)).status_code, 200)
+
+        response = await self.client.get(
+            f"/api/nanny/admin/devices/{device_id}/report",
+            params={"date": "2026-12-21"},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        report = response.json()["report"]
+        self.assertEqual(report["date"], "2026-12-21")
+        self.assertEqual(report["total_events"], 2)
+        self.assertEqual(report["tamper_count"], 1)
+        self.assertEqual(report["severity_counts"], {"info": 0, "warn": 1, "alert": 1})
+        self.assertEqual(report["processes"][0], {"name": "chrome.exe", "count": 2})
+        self.assertEqual(report["domains"][0], {"name": "youtube.com", "count": 2})
+        self.assertEqual(report["videos"][0], {"name": "Урок", "count": 2})
+        self.assertEqual(sum(rule["count"] for rule in report["rules"]), 2)
+        self.assertEqual(sum(rule["duration_s"] for rule in report["rules"]), 60)
+
+        response = await self.client.get(
+            f"/api/nanny/admin/devices/{device_id}/report",
+            params={"date": "21.12.2026"},
+        )
+        self.assertEqual(response.status_code, 400)
+
+        # DELETE отвязывает устройство и убивает токен агента
+        response = await self.client.delete(
+            f"/api/nanny/admin/devices/{device_id}"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            (
+                await self.client.get(
+                    "/api/nanny/admin/devices", params={}
+                )
+            ).json()["devices"],
+            [],
+        )
+        self.assertEqual(
+            (
+                await self.client.post(
+                    "/api/nanny/agent/heartbeat", json={}, headers=headers
+                )
+            ).status_code,
+            401,
+        )
+        self.assertEqual(
+            (
+                await self.client.get(
+                    f"/api/nanny/admin/devices/{device_id}"
+                )
+            ).status_code,
+            404,
+        )
+
+    async def test_heartbeat_clock_skew_returns_event_and_notifies(self):
+        device_id, token = await self._pair_via_api()
+        headers = {"Authorization": f"Bearer {token}"}
+        response = await self.client.post(
+            "/api/nanny/agent/heartbeat",
+            json={"status": "watching", "clock_skew_s": 600},
+            headers=headers,
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        payload = response.json()
+        self.assertIsInstance(payload["clock_skew_event_id"], int)
+
+        for _ in range(100):
+            if self.sender.messages:
+                break
+            await asyncio.sleep(0.01)
+        self.assertEqual(len(self.sender.messages), 1)
+        self.assertEqual(self.sender.messages[0]["chat_id"], PARENT_ID)
+        self.assertIn("Проверка защиты", self.sender.messages[0]["text"])
+        self.assertIn("Дрейф часов", self.sender.messages[0]["text"])
+
+        # повтор в пределах cooldown не создаёт новое событие
+        response = await self.client.post(
+            "/api/nanny/agent/heartbeat",
+            json={"status": "watching", "clock_skew_s": -600},
+            headers=headers,
+        )
+        self.assertIsNone(response.json()["clock_skew_event_id"])
+
+        async with self.factory() as session:
+            events, total = await NannyService(session).list_events(device_id)
+        self.assertEqual(total, 1)
+        self.assertEqual(events[0].kind, "tamper")
+        self.assertEqual(events[0].process, "clock_skew")
 
     async def test_admin_requires_boss(self):
         self.current_user = self.employee
