@@ -74,6 +74,7 @@ BOT_TOKEN=123456:ABC...
 START_USERS=111111111|BossName|true,222222222|EmployeeName|false
 WEBAPP_URL=http://localhost:8000
 ENVIRONMENT=development
+LOG_LEVEL=INFO
 ```
 
 | Переменная | Обязательно | Описание |
@@ -82,6 +83,7 @@ ENVIRONMENT=development
 | `START_USERS` | да | начальные пользователи при `init_db` |
 | `WEBAPP_URL` | нет | URL Mini App (по умолчанию `http://localhost:8000`) |
 | `ENVIRONMENT` | нет | `development` или `production` |
+| `LOG_LEVEL` | нет | уровень логирования бота, по умолчанию `INFO`; `DEBUG` — только для отладки |
 
 Формат `START_USERS`:
 
@@ -93,6 +95,8 @@ ENVIRONMENT=development
 - `is_boss=false` — получатель с `balance=0`, `scores=0`, `daily_reward=175`.
 
 В production при `ENVIRONMENT=production` FSM хранится в Redis на `localhost:6379`.
+
+Уровень логирования бота задаётся `LOG_LEVEL` (по умолчанию `INFO`) и не зависит от `ENVIRONMENT`. Логгеры `aiosqlite`, `sqlalchemy.engine` и `apscheduler` принудительно переведены на `WARNING`, чтобы технические DEBUG/INFO-сообщения не засоряли syslog и journal.
 
 ### 3. Запуск
 

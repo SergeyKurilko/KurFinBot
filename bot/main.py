@@ -28,13 +28,25 @@ from bot.middlewares.user_middleware import UserMiddleware
 from handlers import setup_handlers
 from bot.scheduler import start_scheduler, stop_scheduler
 
-# Настройка логирования
+# Настройка логирования.
+# По умолчанию используем INFO даже в development: DEBUG включает шумные
+# библиотечные логи (aiosqlite, APScheduler) и быстро забивает syslog/journal.
+# Для отладки можно явно задать LOG_LEVEL=DEBUG в окружении.
+log_level = getattr(logging, config.log_level, logging.INFO)
 logging.basicConfig(
-    level=logging.INFO if config.environment == "production" else logging.DEBUG,
+    level=log_level,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     handlers=[logging.StreamHandler()],
 )
+
+# Технические библиотеки не должны писать построчный DEBUG-шум
+# даже при включённом LOG_LEVEL=DEBUG.
+logging.getLogger("aiosqlite").setLevel(logging.WARNING)
+logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
+logging.getLogger("apscheduler").setLevel(logging.WARNING)
+
 logger = logging.getLogger(__name__)
+logger.info("Уровень логирования: %s", logging.getLevelName(log_level))
 
 
 async def on_startup(bot: Bot, dispatcher: Dispatcher):

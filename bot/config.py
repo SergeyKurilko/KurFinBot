@@ -9,6 +9,7 @@ class BotConfig:
     # admin_ids: list[int]
     environment: str = "development"  # development, production
     webapp_url: str = "http://localhost:8000"
+    log_level: str = "INFO"
 
     @classmethod
     def from_env(cls) -> "BotConfig":
@@ -20,8 +21,14 @@ class BotConfig:
         # admin_ids = [int(id_) for id_ in admin_ids_str.split(",") if id_]
         webapp_url = os.getenv("WEBAPP_URL", "http://localhost:8000")
         environment = os.getenv("ENVIRONMENT", "development")
+        log_level = os.getenv("LOG_LEVEL", "INFO").upper()
 
-        return cls(token=token, environment=environment, webapp_url=webapp_url)
+        return cls(
+            token=token,
+            environment=environment,
+            webapp_url=webapp_url,
+            log_level=log_level,
+        )
 
     @classmethod
     def from_file(cls, path: str) -> "BotConfig":
